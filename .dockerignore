@@ -1,0 +1,11 @@
+.git
+.github
+.local
+docs
+ui/node_modules
+ui/build
+ui/coverage
+ui/playwright-report
+ui/test-results
+demo
+scripts

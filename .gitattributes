@@ -1,0 +1,13 @@
+# Text files use LF in the repository and in the working folder
+* text=auto eol=lf
+
+# Windows batch files need CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files are never touched
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.woff2 binary

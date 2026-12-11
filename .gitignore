@@ -1,0 +1,12 @@
+node_modules/
+ui/build/
+ui/coverage/
+ui/playwright-report/
+ui/test-results/
+.env
+
+# Personal editor settings
+.vscode/settings.json
+
+# Private working files: plan, scripts, notes
+.local/
