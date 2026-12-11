@@ -1,0 +1,63 @@
+name: Change request
+description: Propose new behaviour or a change to existing behaviour.
+title: "change: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This project is built spec-first: behaviour is defined in the [specification](https://github.com/azeexmachina/why-wont-it-start/blob/main/docs/spec.md) before it's built, and design choices are recorded as [decision records](https://github.com/azeexmachina/why-wont-it-start/blob/main/docs/adr/README.md). An accepted change request becomes a `spec:` change first, then tests, then code.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of change
+      options:
+        - New capability
+        - Change to existing behaviour
+        - Documentation only
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What's hard or impossible today, and who runs into it? Describe the situation, not the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: What the extension should do. Given / When / Then is the format the specification uses.
+      placeholder: |
+        Given a service whose healthcheck has failed three times,
+        when the extension shows its findings,
+        then ...
+    validations:
+      required: true
+
+  - type: input
+    id: requirements
+    attributes:
+      label: Affected requirements
+      description: Requirement IDs from the specification that this changes, or "new".
+      placeholder: "FR-D2, NFR-3"
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways to solve the problem, and why this one is better.
+
+  - type: checkboxes
+    id: impact
+    attributes:
+      label: Impact
+      description: Tick what applies; it decides what has to change before any code.
+      options:
+        - label: Changes behaviour, so it needs a change to the specification.
+        - label: Changes a design decision, so it needs a new decision record.
+        - label: Needs a Docker command other than ps, inspect, events, stats or logs (the extension is read-only by design, ADR-0004).

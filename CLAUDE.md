@@ -15,7 +15,7 @@ Instructions for Claude Code in this repository: "Why Won't It Start?", a Docker
 - Never edit, skip or weaken a test to make it pass: no loosened assertions, no `.skip` or `.todo`, no mocking the code under test. In the green phase, change code, not tests. If a test looks wrong, stop and explain why instead of changing it.
 - If the spec is wrong, unclear or contradicted by the fixtures, stop and propose a `spec:` change to `docs/spec.md`. Don't guess.
 - A significant design decision (hard to reverse, constrains later work, or would surprise a contributor) needs a decision record: add one to `docs/adr/` with status Proposed, using the template in `docs/adr/README.md`, and stop for review. Never set a record to Accepted.
-- After a step: in `ui/` run `npm test`, `npm run typecheck` and `npm run lint`; tick the step's boxes in `.local/plan.md`; commit with the message the step gives and `Closes #N` in the body; push the branch and open a pull request with `gh pr create --fill`. Never merge, never push to `main`, never commit anything under `.local/`.
+- After a step: in `ui/` run `npm test`, `npm run typecheck` and `npm run lint`; tick the step's boxes in `.local/plan.md`; commit with the message the step gives and `Closes #N` in the body; push the branch and open a pull request whose title is the commit subject and whose body is `.github/pull_request_template.md` filled in (`Closes #N`, requirement IDs, how it was verified, and the checklist ticked only where true), with `gh pr create --title "…" --body-file <file>`. Never merge, never push to `main`, never commit anything under `.local/`.
 - Commit messages follow Conventional Commits (`feat`, `fix`, `test`, `refactor`, `docs`, `spec`, `ci`, `build`, `chore`).
 
 ## Architecture rules

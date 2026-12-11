@@ -1,0 +1,112 @@
+name: Bug report
+description: Something in the extension doesn't work as the specification says it should.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. The clearest reports reproduce it with the [demo stack](https://github.com/azeexmachina/why-wont-it-start/blob/main/demo/compose.yaml) or with a minimal Compose file of your own.
+
+  - type: input
+    id: extension-version
+    attributes:
+      label: Extension version
+      description: The image tag you installed, for example `0.1.0`, or a commit hash if you built it yourself.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: docker-desktop-version
+    attributes:
+      label: Docker Desktop version
+      description: Docker Desktop → the gear icon → About, or `docker version`.
+      placeholder: "4.x.x"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Where you saw the problem.
+      options:
+        - Project list
+        - Startup timeline or table view
+        - Findings
+        - Log peek
+        - Service map
+        - Live updates or reconnecting
+        - Installing or packaging
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, including any error message.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If you know the requirement ID from the specification (for example FR-D2), mention it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. docker compose -f demo/compose.yaml up -d
+        2. Open the extension and choose wwis-demo
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: compose-file
+    attributes:
+      label: Compose file (optional)
+      description: The smallest Compose file that shows the problem. Remove passwords, tokens and other secrets first.
+      render: yaml
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Errors or logs (optional)
+      description: Errors from the extension's DevTools console (`docker extension dev debug davidealdegheri/why-wont-it-start`), or relevant `docker` command output.
+      render: text
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: Drag images here.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and this isn't a duplicate.
+          required: true
+        - label: I removed secrets and personal data from everything I pasted.
+          required: true

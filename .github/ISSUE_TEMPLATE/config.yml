@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/azeexmachina/why-wont-it-start/security/advisories/new
+    about: Please report security problems privately, not in a public issue.
+  - name: Specification
+    url: https://github.com/azeexmachina/why-wont-it-start/blob/main/docs/spec.md
+    about: What the extension does, with the requirement IDs to mention in an issue.
+  - name: Troubleshooting
+    url: https://github.com/azeexmachina/why-wont-it-start/blob/main/CONTRIBUTING.md#troubleshooting
+    about: Known problems with installing and developing the extension.
