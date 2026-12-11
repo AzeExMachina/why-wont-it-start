@@ -1,0 +1,439 @@
+# Why Won't It Start? — Specification
+
+A Docker Desktop extension that shows, for any Docker Compose project, **how the stack came up over time** and **why parts of it didn't**.
+
+| | |
+|---|---|
+| Document | Source of truth for *what* the extension does. Design reasoning: [decision records](adr/README.md). Verification: [testing strategy](testing.md). Order of work: [roadmap](roadmap.md). |
+| Owner | Davide Aldegheri |
+| Status | Draft 0.1 · 11 Dec 2026 |
+| Extension title | Why Won't It Start? |
+| Image name | `davidealdegheri/why-wont-it-start` |
+| Target version | 0.1.0 |
+
+**How this document is used.** Every requirement has a stable ID (`FR-T3`, `NFR-2`, …) that is never renumbered; a removed requirement is marked "Removed" and keeps its number. Tests name the requirement they prove (`it('[FR-T3] marks each restart', …)`). A change in behaviour starts here, in its own `spec:` commit, then moves to the tests, then to the code.
+
+---
+
+## 1. Problem
+
+When `docker compose up` leaves a stack half-broken, finding out why means jumping between `docker compose ps`, `docker logs`, `docker inspect` and guesswork: which service failed first, which one is waiting on which, what keeps restarting, and what the exit code means. Docker Desktop shows each container's current state, but not **the order in which things happened** or **the root cause**.
+
+## 2. Goals and non-goals
+
+**Goals (v0.1)**
+1. Pick a Compose project and see a live **startup timeline**: one row per service with its phases (created, starting, healthy, unhealthy, exited, restarting) and events.
+2. Get a short list of **findings** in plain language, root cause first: crash loops, failing healthchecks, port conflicts, out-of-memory kills, services blocked by a dependency, and more.
+3. See the evidence for each finding (exit code and its meaning, healthcheck output, error text, last log lines) without leaving the tab.
+4. A live **map** of the project's services, grouped by network, with dependencies and CPU/memory, rendered smoothly.
+
+**Non-goals (v0.1)**
+- Changing anything: no start, stop, restart or delete. The extension is read-only (NFR-1, [ADR-0004](adr/0004-read-only-by-design.md)).
+- Image pull or build failures (no container exists yet, so there is nothing to observe).
+- Kubernetes, Swarm, remote Docker contexts.
+- A backend container. 0.1 is frontend-only ([ADR-0002](adr/0002-frontend-only-extension.md)).
+- Marketplace listing: new Marketplace submissions are paused by Docker at the time of writing. The extension is distributed through Docker Hub and installed with `docker extension install` ([ADR-0009](adr/0009-distribute-through-docker-hub.md)).
+
+## 3. Users and scenarios
+
+| ID | As a… | I want to… | So that… |
+|---|---|---|---|
+| US-1 | developer running a Compose stack | see which service failed first | I fix the root cause, not the symptoms |
+| US-2 | developer | understand an exit code or failing healthcheck in plain language | I know where to look next |
+| US-3 | developer | see that a service is waiting on another one | I stop debugging the wrong service |
+| US-4 | developer | read the last log lines of a failing service in place | I don't switch to the terminal |
+| US-5 | developer | watch the stack come up live | I see slow or flapping services as it happens |
+| US-6 | developer | see how services connect and how busy they are | I understand the stack at a glance |
+
+## 4. Functional requirements
+
+Acceptance criteria use Given / When / Then. "The demo stack" is the Compose project in §10.
+
+### 4.1 Projects (FR-P)
+
+- **FR-P1 — List projects.** List every Compose project that has at least one container, running or stopped, grouped by the label `com.docker.compose.project`. Each entry shows the project name, number of services and overall status (the worst status of its services, ordered: error > blocked > starting > ok).
+  - *Given* the demo stack exists, *when* the extension opens, *then* `wwis-demo` is listed with 9 services and status "error".
+- **FR-P2 — Ignore non-project containers.** Containers without `com.docker.compose.project`, and one-off containers (`com.docker.compose.oneoff=True`, created by `docker compose run`), are not listed.
+- **FR-P3 — Remember the selection.** The last selected project is restored on the next visit when it still exists. Stored in `localStorage` inside try/catch; failure to store is silent.
+- **FR-P4 — Empty state.** With no Compose projects, show a short explanation and the command `docker compose up -d` as a hint. The header "Why won't it start?" is always visible.
+- **FR-P5 — Live project list.** The list updates when containers of any project are created or destroyed, within 2 seconds.
+
+### 4.2 Timeline (FR-T)
+
+- **FR-T1 — Rows.** One row per service. A scaled service (several containers) shows one sub-row per container, labelled `#1`, `#2`… from `com.docker.compose.container-number`.
+- **FR-T2 — Phases.** Each container row is a sequence of phases, each with a start and end time:
+  `created` (exists, never started) · `starting` (running, healthcheck not yet passed) · `running` (running, no healthcheck) · `healthy` · `unhealthy` · `exited` (with exit code) · `oom-killed` · `removed`.
+  Each phase has a colour from the theme **and** a text label; status is never shown by colour alone.
+- **FR-T3 — Markers.** Events are marked on the row: start, exit (with code), restart, OOM, health change, stop/kill. Hover or keyboard focus shows the time and details.
+- **FR-T4 — Time axis.** The axis runs from the earliest container creation in the project to now and moves with time. Zoom presets: since project start (default), last 15 min, last 5 min, last 1 min.
+- **FR-T5 — History (backfill).** When a project is selected, past events since its earliest container creation are loaded. Where events are missing (the daemon keeps only recent history), phases are derived from `docker inspect` timestamps (`Created`, `State.StartedAt`, `State.FinishedAt`, `State.Health`) and marked "approximate".
+- **FR-T6 — Live updates.** New events for the selected project appear within 1 second.
+- **FR-T7 — Durations.** Rows show key durations in words: "healthy after 40 s", "ran 3 s before exiting", "waiting for 2 min".
+- **FR-T8 — Table view.** A toggle shows the same data as an accessible table (service, container, current phase, since, restarts, last exit code). Tests use it to read the timeline.
+- **FR-T9 — Restarts.** A restart is any start of a container after its first start. The row shows the restart count.
+
+### 4.3 Findings (FR-D)
+
+Each finding has: rule ID, severity (`error`, `blocked`, `warning`, `info`), service and container, title, a plain-language explanation, evidence, and a suggested next step. Next steps are text only; the extension never runs them.
+
+| Rule | Title | Triggers when | Severity | Evidence | Suggested next step |
+|---|---|---|---|---|---|
+| **FR-D1** Crash loop | "`worker` keeps crashing" | ≥ 3 exits with non-zero code in the last 5 min, or `State.RestartCount` ≥ 3 with a non-zero last exit | error | number of exits, last exit code + meaning (FR-D9), last 20 log lines | "Read the error in the logs: the process exits right after starting." |
+| **FR-D2** Unhealthy | "`db` is unhealthy" | current health is `unhealthy` | error | healthcheck command (`Config.Healthcheck.Test`), failing streak, output and exit code of the last check (output trimmed to 500 chars) | "Run the healthcheck yourself: `docker exec <container> <command>`" |
+| **FR-D3** Port conflict | "`web` can't use port 18080" | `State.Error` matches `port is already allocated`, `address already in use` or `bind:` | error | error text, port number parsed from it | "Free port 18080 or publish a different host port." |
+| **FR-D4** Out of memory | "`hog` ran out of memory" | `State.OOMKilled` is true, or an `oom` event was seen | error | memory limit (`HostConfig.Memory`, "no limit" if 0), exit code | "Raise the memory limit (`mem_limit`) or fix the memory use." |
+| **FR-D5** Blocked by dependency | "`api` is waiting for `db`" | container was never started and one of its dependencies doesn't meet its condition (`service_healthy` → not healthy; `service_started` → not running; `service_completed_successfully` → not exited with 0) | blocked | dependency, condition, dependency's current phase, link to the dependency's own finding | "Fix `db` first; `api` starts once `db` is healthy." |
+| **FR-D6** Weak dependency | "`web` doesn't wait for `cache` to be ready" | a dependency has a healthcheck but the condition is `service_started` | info | dependency, condition | "Use `condition: service_healthy` so `web` waits for `cache`." |
+| **FR-D7** Exited with error | "`oneshot` exited with code 2" | last exit code ≠ 0, not restarting, not already covered by FR-D1 or FR-D4 | error | exit code + meaning, last 20 log lines | "Read the error in the logs." |
+| **FR-D8** Slow start | "`docs` took 40 s to become healthy" | time from start to first `healthy` > 30 s (constant `SLOW_START_MS = 30000`) | warning | duration | "Expected for heavy services; otherwise check start-up work." |
+
+- **FR-D9 — Exit codes in words.** Exit codes are explained: 0 success · 1 application error · 2 misuse / usage error · 125 Docker couldn't run the container · 126 command can't be executed (permissions) · 127 command not found · 128+n killed by signal n, with names for 130 (SIGINT, Ctrl+C), 134 (SIGABRT), 137 (SIGKILL: out of memory, `docker kill`, or stop timeout), 139 (SIGSEGV, crash), 143 (SIGTERM, normal stop). Any other code: "exited with code N".
+- **FR-D10 — Order.** Findings are ordered: root causes first (a finding is a root cause when an FR-D5 finding points to its service), then by severity (error, blocked, warning, info), then by time, oldest first.
+- **FR-D11 — Live and resolved.** Findings are recomputed when events arrive. A finding whose trigger no longer holds moves to a collapsed "Resolved" list with the time it resolved.
+- **FR-D12 — Healthy project.** With no findings, show "Everything started" and the time the last service became ready.
+
+### 4.4 Logs (FR-L)
+
+- **FR-L1 — Log peek.** From a timeline row, a map node or a finding, open a drawer with the container's last 50 log lines, with timestamps, stdout and stderr merged in time order.
+- **FR-L2 — Copy.** A button copies the shown lines to the clipboard; failure shows a short message.
+
+### 4.5 Map (FR-M) — should-have for 0.1
+
+- **FR-M1 — Layout.** One node per service, grouped into columns by network (a service on several networks sits in its first network alphabetically, with a badge listing the others). Within a group, dependencies are placed before (left of / above) the services that depend on them. Layout is deterministic: the same project gives the same positions.
+- **FR-M2 — Edges.** An arrow for each `depends_on`, labelled with its condition; dashed for `service_started`.
+- **FR-M3 — Node content.** Service name, phase (colour + text), published ports, CPU %, memory used. The node pulses gently in proportion to CPU use.
+- **FR-M4 — Stats.** CPU, memory and network are sampled every 2 s, only while the Map tab is visible, with at most one sampling command in flight. The canvas animates at display rate (target 60 fps) by interpolating between samples.
+- **FR-M5 — Details.** Clicking a node selects the same service in the timeline and offers the log peek.
+- **FR-M6 — Honest legend.** The legend says: "Arrows show dependencies, not traffic. Docker reports network use per container, not between containers."
+
+### 4.6 Connection (FR-C)
+
+- **FR-C1 — Reconnect.** If the live event stream ends unexpectedly, show "Reconnecting to Docker…" and retry with backoff 1 s, 2 s, 4 s … up to 30 s, resuming from the time of the last event received.
+- **FR-C2 — Clean up.** Switching project closes the previous event stream and stops stats sampling. (Docker Desktop also kills these processes when the extension tab closes.)
+- **FR-C3 — Errors.** A failed Docker command shows a non-blocking alert with the command name and its stderr; the rest of the UI keeps working.
+
+## 5. Non-functional requirements
+
+- **NFR-1 — Read-only.** The extension only runs these Docker CLI subcommands: `ps`, `inspect`, `events`, `stats`, `logs`. The command builder rejects anything else (tested).
+- **NFR-2 — Private.** No network calls other than the local Docker CLI through the Extensions SDK. No telemetry, no accounts.
+- **NFR-3 — Performance.** Works with projects of up to 50 containers: timeline and map keep 60 fps on a typical laptop; JS work per animation frame under 8 ms; one stats process at a time.
+- **NFR-4 — Look and accessibility.** Uses the official Docker MUI theme (`DockerMuiV6ThemeProvider`, MUI v6), works in light and dark mode, meets WCAG AA contrast, is usable with the keyboard, never relies on colour alone.
+- **NFR-5 — Platforms.** Docker Desktop on Windows (primary development platform), macOS and Linux.
+- **NFR-6 — Code quality.** TypeScript `strict`. The `domain/` folder has no imports from React, MUI or the Extensions SDK. Line coverage ≥ 90 % in `domain/` and ≥ 80 % overall.
+- **NFR-7 — Robust parsing.** Malformed or unexpected CLI output never crashes the UI: bad lines are skipped and counted, and the count is visible in a debug panel.
+- **NFR-8 — Packaging.** The image passes `docker extension validate` and declares every required label (§9).
+
+## 6. Architecture
+
+Frontend-only extension: a React app that Docker Desktop shows in a dashboard tab and that talks to Docker through the Extensions SDK client (`@docker/extension-api-client`).
+
+The reasoning behind this design is in the decision records: frontend only ([0002](adr/0002-frontend-only-extension.md)), Docker CLI through the SDK ([0003](adr/0003-docker-cli-through-the-extensions-sdk.md)), read-only ([0004](adr/0004-read-only-by-design.md)), pure domain core behind a gateway ([0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)), recorded fixtures and contract tests ([0006](adr/0006-test-against-recorded-docker-output.md)), DOM timeline and canvas map ([0007](adr/0007-dom-timeline-canvas-map.md)), React 18, MUI v6 and Vite ([0008](adr/0008-react-18-mui-6-docker-theme-vite.md)).
+
+```
+┌───────────────────────────── Docker Desktop tab ─────────────────────────────┐
+│  ui/  (React + MUI v6 + Docker theme)                                         │
+│   Header · ProjectPicker · Tabs[Timeline | Map] · FindingsPanel · LogsDrawer  │
+│                     ▲ subscribe / getSnapshot                                 │
+│  state/ projectStore  ── runs ──▶ domain/ (pure TypeScript)                   │
+│                     │              events · projects · dependencies ·         │
+│                     │              timeline reducer · backfill · findings ·   │
+│                     │              exit codes · stats · map layout            │
+│                     ▼                                                         │
+│  docker/ DockerGateway (interface)                                            │
+│     ├─ DdClientGateway  → ddClient.docker.cli.exec(...)  (inside Desktop)    │
+│     ├─ FakeDockerGateway → replays fixtures             (tests, browser e2e) │
+│     └─ NodeCliGateway   → child_process docker ...      (contract tests)     │
+└───────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Rules**
+- `domain/` is pure: input data in, data out, no I/O, no clock (time is passed in). This is where most tests live.
+- `docker/commands.ts` builds every command as `{ cmd, args }`. All three gateways use it, so contract tests prove the same commands the extension runs.
+- The SDK cannot chain commands or use pipes in one call, so multi-step reads (ids → inspect) are separate calls.
+- Outside Docker Desktop (no `window.ddClient`) or with `?fake=<fixture-set>` in the URL, the app uses `FakeDockerGateway`. This powers the browser e2e tests and lets the UI be developed in a normal browser.
+
+**Folder layout**
+```
+docker-why-is-not-starting-extension/
+├─ README.md · CONTRIBUTING.md · CHANGELOG.md · LICENSE · CLAUDE.md
+├─ docs/        spec.md · testing.md · roadmap.md · adr/
+├─ .github/workflows/ci.yml
+├─ Dockerfile · metadata.json · icon.svg
+├─ demo/compose.yaml            # the scenarios in §10
+├─ demo/many.yaml               # 50 containers, for NFR-3
+├─ scripts/capture-fixtures.mjs # records real Docker output into fixtures
+└─ ui/
+   ├─ index.html · package.json · tsconfig.json · vite.config.ts
+   ├─ vitest.contract.config.ts · playwright.config.ts
+   ├─ src/
+   │  ├─ main.tsx · App.tsx
+   │  ├─ domain/   types.ts events.ts projects.ts dependencies.ts timeline.ts
+   │  │            backfill.ts exitCodes.ts stats.ts layout.ts
+   │  │            findings/ engine.ts rules/*.ts
+   │  ├─ docker/   gateway.ts commands.ts ddClientGateway.ts fakeGateway.ts
+   │  ├─ state/    projectStore.ts useProjectStore.ts useStatsSampler.ts
+   │  ├─ ui/       Header ProjectPicker TimelineView TimelineTable FindingsPanel
+   │  │            LogsDrawer MapView ReconnectBanner ...
+   │  └─ test/     setup.ts fixtures/wwis-demo/...
+   ├─ contract/    nodeCliGateway.ts *.contract.test.ts
+   └─ e2e/         *.spec.ts
+```
+
+## 7. Data model (TypeScript, `domain/types.ts`)
+
+```ts
+export type Phase =
+  | 'created' | 'starting' | 'running' | 'healthy' | 'unhealthy'
+  | 'exited' | 'oom-killed' | 'removed';
+
+export type EventKind =
+  | 'create' | 'start' | 'die' | 'restart' | 'oom' | 'kill' | 'stop'
+  | 'destroy' | 'health';
+
+export interface DockerEvent {        // one parsed `docker events` line
+  kind: EventKind;
+  containerId: string;
+  project: string;                    // com.docker.compose.project
+  service: string;                    // com.docker.compose.service
+  timeMs: number;                     // from timeNano, ms precision
+  exitCode?: number;                  // die
+  health?: 'starting' | 'healthy' | 'unhealthy';
+  raw: string;                        // original line, for debugging
+}
+
+export type DependencyCondition =
+  | 'service_started' | 'service_healthy' | 'service_completed_successfully';
+
+export interface Dependency { service: string; condition: DependencyCondition; restart: boolean; }
+
+export interface ContainerInfo {      // from `docker inspect`
+  id: string; name: string; project: string; service: string;
+  number: number; oneOff: boolean;
+  createdMs: number; startedMs?: number; finishedMs?: number;
+  status: string;                     // State.Status
+  exitCode?: number; oomKilled: boolean; error?: string; restartCount: number;
+  restarting: boolean;
+  hasHealthcheck: boolean; healthcheckTest?: string[];
+  health?: { status: string; failingStreak: number; lastOutput?: string; lastExitCode?: number };
+  memoryLimitBytes: number;           // 0 = no limit
+  ports: { host: number; container: number; protocol: string }[];
+  networks: string[];
+  dependsOn: Dependency[];
+}
+
+export interface PhaseSpan { phase: Phase; fromMs: number; toMs?: number; exitCode?: number; approximate?: boolean; }
+
+export interface ContainerTimeline {
+  containerId: string; service: string; number: number;
+  spans: PhaseSpan[]; markers: DockerEvent[];
+  firstStartMs?: number; firstHealthyMs?: number; restarts: number;
+}
+
+export type Severity = 'error' | 'blocked' | 'warning' | 'info';
+
+export interface Finding {
+  ruleId: 'FR-D1' | 'FR-D2' | 'FR-D3' | 'FR-D4' | 'FR-D5' | 'FR-D6' | 'FR-D7' | 'FR-D8';
+  severity: Severity; service: string; containerId: string;
+  title: string; explanation: string; nextStep: string;
+  evidence: { label: string; value: string }[];
+  rootCause: boolean; blockedBy?: string;     // service name
+  sinceMs: number; resolvedMs?: number;
+}
+
+export interface StatsSample {
+  containerId: string; atMs: number;
+  cpuPercent: number; memBytes: number; memLimitBytes: number;
+  netRxBytes: number; netTxBytes: number;
+}
+```
+
+## 8. Docker commands
+
+All commands run through `ddClient.docker.cli.exec(cmd, args)` (non-streaming) or with `{ stream: { onOutput, onError, onClose, splitOutputLines: true } }` (streaming). A stream is closed with `.close()` on the value `exec` returns.
+
+| Purpose | `cmd` | `args` | Mode | When |
+|---|---|---|---|---|
+| Find Compose containers | `ps` | `-a -q --no-trunc --filter label=com.docker.compose.project` | once | on open, on create/destroy events |
+| Container details | `inspect` | `<id> <id> …` | once | after `ps`; after create/start/die events for that container |
+| Past events | `events` | `--since <unixSec> --until <unixSec> --filter type=container --filter label=com.docker.compose.project=<p> --format {{json .}}` | once | on project select |
+| Live events | `events` | `--since <unixSec> --filter type=container --filter label=com.docker.compose.project=<p> --format {{json .}}` | stream | while a project is selected |
+| Project list changes | `events` | `--filter type=container --filter label=com.docker.compose.project --filter event=create --filter event=destroy --format {{json .}}` | stream | always |
+| Stats | `stats` | `--no-stream --format {{json .}} <id> …` | once, every 2 s | Map tab visible |
+| Logs | `logs` | `--tail 50 --timestamps <id>` | once | log peek |
+
+Quoting of `{{json .}}` must be checked on Windows (A5).
+
+## 9. Packaging
+
+**`metadata.json`**
+```json
+{
+  "icon": "icon.svg",
+  "ui": {
+    "dashboard-tab": {
+      "title": "Why Won't It Start?",
+      "root": "/ui",
+      "src": "index.html"
+    }
+  }
+}
+```
+
+**`Dockerfile`**
+```dockerfile
+FROM --platform=$BUILDPLATFORM node:24-alpine AS ui-builder
+WORKDIR /ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci
+COPY ui/ ./
+RUN npm run build
+
+FROM alpine:3
+LABEL org.opencontainers.image.title="Why Won't It Start?" \
+      org.opencontainers.image.description="See how your Compose stack came up, and why parts of it didn't." \
+      org.opencontainers.image.vendor="Davide Aldegheri" \
+      com.docker.desktop.extension.api.version=">= 0.3.3" \
+      com.docker.desktop.extension.icon="https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/icon.svg" \
+      com.docker.extension.screenshots='[{"alt":"Startup timeline","url":"https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/docs/timeline.png"}]' \
+      com.docker.extension.detailed-description="<p>Pick a Compose project and see a live startup timeline, plain-language findings (crash loops, failing healthchecks, port conflicts, out-of-memory kills, blocked dependencies) and a live service map. Read-only.</p>" \
+      com.docker.extension.publisher-url="https://davidealdegheri.dev" \
+      com.docker.extension.changelog="<p>0.1.0: first release.</p>" \
+      com.docker.extension.categories="utility-tools"
+COPY metadata.json icon.svg ./
+COPY --from=ui-builder /ui/build ui
+```
+
+Required labels (checked by a test, NFR-8): `org.opencontainers.image.title`, `org.opencontainers.image.description`, `org.opencontainers.image.vendor`, `com.docker.desktop.extension.api.version`, `com.docker.desktop.extension.icon`, `com.docker.extension.screenshots`, `com.docker.extension.detailed-description`, `com.docker.extension.publisher-url`, `com.docker.extension.changelog`.
+
+The GitHub repository name in the URLs above (`azeexmachina/why-wont-it-start`) is a placeholder until the repository exists.
+
+**Vite settings that matter for packaging:** `base: './'` (Docker Desktop loads the UI from `/ui`, so asset paths must be relative), `build.outDir: 'build'`, dev server on port 3000 with `strictPort: true` (the hot-reload command points at `http://localhost:3000`).
+
+## 10. Demo stack (`demo/compose.yaml`)
+
+The demo reproduces one scenario per finding. It uses small public images only.
+
+```yaml
+name: wwis-demo
+
+services:
+  cache:          # S1 healthy within seconds
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+
+  docs:           # S2 slow start (like OnlyOffice): healthy after ~40 s
+    image: busybox:1.36
+    command: ["sh", "-c", "sleep 40 && touch /tmp/ready && sleep 3600"]
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+      start_period: 60s
+
+  db:             # S3 never becomes healthy
+    image: busybox:1.36
+    command: ["sleep", "3600"]
+    healthcheck:
+      test: ["CMD", "false"]
+      interval: 3s
+      timeout: 2s
+      retries: 3
+
+  api:            # S4 blocked: waits for db to be healthy
+    image: busybox:1.36
+    command: ["sleep", "3600"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  worker:         # S5 crash loop, exit code 1
+    image: busybox:1.36
+    command: ["sh", "-c", "echo 'worker: REDIS_URL is not set' >&2; exit 1"]
+    restart: on-failure:5
+
+  web:            # S6 weak dependency on cache
+    image: nginx:1.27-alpine
+    ports: ["18080:80"]
+    depends_on:
+      cache:
+        condition: service_started
+
+  admin:          # S7 port conflict with web on 18080
+    image: nginx:1.27-alpine
+    ports: ["18080:80"]
+
+  hog:            # S8 out of memory
+    image: busybox:1.36
+    command: ["sh", "-c", "tail /dev/zero"]
+    mem_limit: 16m
+    memswap_limit: 16m   # no swap, so the kill happens quickly
+
+  oneshot:        # S9 exits once with code 2, no restart
+    image: busybox:1.36
+    command: ["sh", "-c", "echo 'migration failed: table users already exists' >&2; exit 2"]
+```
+
+Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected to report errors**: that is the point of the demo.
+
+| Scenario | Service | Expected after ~60 s | Finding |
+|---|---|---|---|
+| S1 | cache | healthy in a few seconds | none |
+| S2 | docs | starting, then healthy at ~40 s | FR-D8 |
+| S3 | db | unhealthy | FR-D2 (root cause of S4) |
+| S4 | api | created, never started | FR-D5 blocked by db |
+| S5 | worker | exited after several restarts, code 1 | FR-D1 |
+| S6 | web | running (if it won the port) | FR-D6 |
+| S7 | admin or web | the one that started second fails | FR-D3 |
+| S8 | hog | oom-killed, code 137 | FR-D4 |
+| S9 | oneshot | exited, code 2 | FR-D7 |
+
+`demo/many.yaml` (for NFR-3): one service `filler` using `busybox:1.36`, `command: ["sleep", "3600"]`, `deploy.replicas: 50`, project name `wwis-many`.
+
+## 11. Release scope
+
+| Version | Contents |
+|---|---|
+| 0.1.0 must-have | FR-P, FR-T, FR-D, FR-L, FR-C, all NFRs |
+| 0.1.0 should-have | FR-M (map). Ship 0.1.0 without it if it slips, and add it in 0.2.0 |
+| Later | 3D map view (Three.js) behind the same layout; MCP server that reuses `domain/` so coding agents can ask "why is `api` not starting?" and get the findings; optional write actions (restart a service) behind an explicit confirm |
+
+## 12. Definition of done for 0.1.0
+
+- Every FR in the must-have row has at least one passing test named with its ID (traceability table in the [testing strategy](testing.md#traceability)).
+- Contract tests pass against the demo stack on Windows.
+- Browser e2e tests pass in fake mode.
+- The [manual acceptance checklist](testing.md#manual-acceptance) passes inside Docker Desktop on Windows.
+- CI is green on the release commit.
+- `docker extension validate davidealdegheri/why-wont-it-start:0.1.0` passes.
+- Image pushed to Docker Hub for `linux/amd64` and `linux/arm64`; README has install instructions and a GIF.
+
+## 13. Assumptions to confirm
+
+These are believed true but must be confirmed against real output captured from the demo stack ([ADR-0006](adr/0006-test-against-recorded-docker-output.md)) before any domain logic is written (roadmap item 0.7). Each "Expected" becomes "Confirmed: …" or a correction, and the spec is updated where it differs.
+
+| ID | Assumption | Expected |
+|---|---|---|
+| A1 | `health_status` events carry the new status in `Action` | `Action` is `health_status: healthy` / `health_status: unhealthy` / `health_status: starting` |
+| A2 | Compose stores dependencies on the container | label `com.docker.compose.depends_on`, comma-separated `service:condition:restart`, e.g. `db:service_healthy:false` |
+| A3 | `die` events carry the exit code | `Actor.Attributes.exitCode` as a string |
+| A4 | How far back `docker events --since` reaches | limited recent history; backfill from `inspect` must cover the rest |
+| A5 | `--format {{json .}}` quoting through `ddClient.docker.cli.exec` on Windows | works without extra quotes; if not, use `"{{json .}}"` as in the SDK docs' `info` example |
+| A6 | `docker stats --format {{json .}}` fields | `ID`, `Name`, `CPUPerc` ("12.34%"), `MemUsage` ("12.5MiB / 1.9GiB"), `NetIO` ("1.2kB / 0B"), `BlockIO`, `MemPerc`, `PIDs` |
+| A7 | Port conflict error text on Docker Desktop | `State.Error` contains `port is already allocated` |
+| A8 | Automatic restarts and events | an automatic restart emits `die` then `start` (a `restart` event may or may not appear), so FR-T9 counts starts |
+| A9 | JSON event line shape | `{"Type":"container","Action":…,"Actor":{"ID":…,"Attributes":{…}},"time":…,"timeNano":…}` |
+| A10 | Compose `up` with an unhealthy dependency | `api` is created but never started |
+
+## 14. Glossary
+
+- **Project**: a Compose application, identified by `com.docker.compose.project`.
+- **Service**: an entry under `services:`; identified by `com.docker.compose.service`.
+- **Container**: one running instance of a service.
+- **Finding**: a diagnosis produced by one of the FR-D rules.
+- **Backfill**: rebuilding past phases when the timeline opens.
+- **Fixture**: real Docker output recorded from the demo stack and replayed in tests.
