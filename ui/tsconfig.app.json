@@ -23,5 +23,7 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  /* Runs in Node and reads files with node:fs, so tsconfig.node.json checks it */
+  "exclude": ["src/packaging.test.ts"]
 }

@@ -1,0 +1,10 @@
+{
+  "icon": "icon.svg",
+  "ui": {
+    "dashboard-tab": {
+      "title": "Why Won't It Start?",
+      "root": "/ui",
+      "src": "index.html"
+    }
+  }
+}

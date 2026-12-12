@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="title">
+  <title id="title">Why Won't It Start?</title>
+  <!-- A solid tile, so the icon reads on light and dark backgrounds alike -->
+  <rect width="64" height="64" rx="14" fill="#1d63ed"/>
+  <!-- Three timeline rows: two services came up, the third stopped short -->
+  <g fill="#ffffff">
+    <rect x="12" y="15" width="40" height="7" rx="3.5"/>
+    <rect x="12" y="28.5" width="30" height="7" rx="3.5"/>
+    <rect x="12" y="42" width="14" height="7" rx="3.5"/>
+  </g>
+  <path d="M35 41.5l8 8M43 41.5l-8 8" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
