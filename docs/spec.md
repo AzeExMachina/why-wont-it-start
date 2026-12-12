@@ -127,7 +127,7 @@ Each finding has: rule ID, severity (`error`, `blocked`, `warning`, `info`), ser
 
 Frontend-only extension: a React app that Docker Desktop shows in a dashboard tab and that talks to Docker through the Extensions SDK client (`@docker/extension-api-client`).
 
-The reasoning behind this design is in the decision records: frontend only ([0002](adr/0002-frontend-only-extension.md)), Docker CLI through the SDK ([0003](adr/0003-docker-cli-through-the-extensions-sdk.md)), read-only ([0004](adr/0004-read-only-by-design.md)), pure domain core behind a gateway ([0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)), recorded fixtures and contract tests ([0006](adr/0006-test-against-recorded-docker-output.md)), DOM timeline and canvas map ([0007](adr/0007-dom-timeline-canvas-map.md)), React 18, MUI v6 and Vite ([0008](adr/0008-react-18-mui-6-docker-theme-vite.md)).
+The reasoning behind this design is in the decision records: frontend only ([0002](adr/0002-frontend-only-extension.md)), Docker CLI through the SDK ([0003](adr/0003-docker-cli-through-the-extensions-sdk.md)), read-only ([0004](adr/0004-read-only-by-design.md)), pure domain core behind a gateway ([0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)), recorded fixtures and contract tests ([0006](adr/0006-test-against-recorded-docker-output.md)), DOM timeline and canvas map ([0007](adr/0007-dom-timeline-canvas-map.md)), React 18, MUI v6 and Vite ([0008](adr/0008-react-18-mui-6-docker-theme-vite.md)), stand-in theme options outside Docker Desktop ([0010](adr/0010-stand-in-docker-theme-outside-docker-desktop.md)).
 
 ```
 ┌───────────────────────────── Docker Desktop tab ─────────────────────────────┐
@@ -151,6 +151,7 @@ The reasoning behind this design is in the decision records: frontend only ([000
 - `docker/commands.ts` builds every command as `{ cmd, args }`. All three gateways use it, so contract tests prove the same commands the extension runs.
 - The SDK cannot chain commands or use pipes in one call, so multi-step reads (ids → inspect) are separate calls.
 - Outside Docker Desktop (no `window.ddClient`) or with `?fake=<fixture-set>` in the URL, the app uses `FakeDockerGateway`. This powers the browser e2e tests and lets the UI be developed in a normal browser.
+- Docker Desktop injects the theme options that `DockerMuiV6ThemeProvider` reads (`window.__ddMuiV6Themes`). Outside Docker Desktop, the tests and fake mode define stand-in options (MUI's default light and dark palettes) before rendering, and never overwrite injected ones ([ADR-0010](adr/0010-stand-in-docker-theme-outside-docker-desktop.md)).
 
 **Folder layout**
 ```
