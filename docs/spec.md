@@ -358,16 +358,23 @@ services:
     command: ["sh", "-c", "echo 'worker: REDIS_URL is not set' >&2; exit 1"]
     restart: on-failure:5
 
-  web:            # S6 weak dependency on cache
+  web:            # S6 weak dependency on cache; S7 loses port 18080 to admin
     image: nginx:1.27-alpine
     ports: ["18080:80"]
     depends_on:
       cache:
         condition: service_started
+      admin:      # start after admin holds the port, so the conflict comes last
+        condition: service_healthy
 
-  admin:          # S7 port conflict with web on 18080
+  admin:          # S7 holds port 18080
     image: nginx:1.27-alpine
     ports: ["18080:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 2s
+      retries: 3
 
   hog:            # S8 out of memory
     image: busybox:1.36
@@ -380,7 +387,7 @@ services:
     command: ["sh", "-c", "echo 'migration failed: table users already exists' >&2; exit 2"]
 ```
 
-Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected to report errors**: that is the point of the demo.
+Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected to report errors**: that is the point of the demo. Compose stops starting services at its first failure (§13 A10), so `web` waits for `admin` to be healthy: the port conflict then comes about two seconds after the other services have started instead of racing them, and `admin` always holds the port.
 
 | Scenario | Service | Expected after ~60 s | Finding |
 |---|---|---|---|
@@ -389,8 +396,8 @@ Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected 
 | S3 | db | unhealthy | FR-D2 (root cause of S4) |
 | S4 | api | created, never started | FR-D5 blocked by db |
 | S5 | worker | exited after several restarts, code 1 | FR-D1 |
-| S6 | web | running (if it won the port) | FR-D6 |
-| S7 | admin or web | the one that started second fails | FR-D3 |
+| S6 | web | created, never started (it loses the port, S7) | FR-D6 |
+| S7 | admin, web | `admin` holds port 18080; `web` starts once `admin` is healthy and fails | FR-D3 on `web` |
 | S8 | hog | oom-killed, code 137 | FR-D4 |
 | S9 | oneshot | exited, code 2 | FR-D7 |
 
