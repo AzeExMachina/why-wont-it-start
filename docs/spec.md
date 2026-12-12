@@ -122,6 +122,7 @@ Each finding has: rule ID, severity (`error`, `blocked`, `warning`, `info`), ser
 - **NFR-6 — Code quality.** TypeScript `strict`. The `domain/` folder has no imports from React, MUI or the Extensions SDK. Line coverage ≥ 90 % in `domain/` and ≥ 80 % overall.
 - **NFR-7 — Robust parsing.** Malformed or unexpected CLI output never crashes the UI: bad lines are skipped and counted, and the count is visible in a debug panel.
 - **NFR-8 — Packaging.** The image passes `docker extension validate` and declares every required label (§9).
+- **NFR-9 — Recorded fixtures.** Unit and component tests run on real Docker output that `scripts/capture-fixtures.mjs` records from the demo stack (§10, [ADR-0006](adr/0006-test-against-recorded-docker-output.md)): a `wwis-demo` set with the demo's containers, one plain container and one one-off container, and an `empty` set. The fixtures are public, so the script keeps only the captured containers' events and removes personal data before writing: the values of `com.docker.compose.project.working_dir`, `com.docker.compose.project.config_files` and `com.docker.compose.project.environment_file` become `/redacted` wherever they appear, `Config.Env` keeps only `PATH`, and no file contains a local path.
 
 ## 6. Architecture
 

@@ -145,3 +145,4 @@ All run in `ui/`.
 | NFR-6 | coverage thresholds |
 | NFR-7 | `events.test.ts`, `projects.test.ts`, `stats.test.ts`, `ErrorAlerts.test.tsx` |
 | NFR-8 | `packaging.test.ts`, `docker extension validate` |
+| NFR-9 | `fixtures.test.ts` |
