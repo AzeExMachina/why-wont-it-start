@@ -416,20 +416,20 @@ Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected 
 
 ## 13. Assumptions to confirm
 
-These are believed true but must be confirmed against real output captured from the demo stack ([ADR-0006](adr/0006-test-against-recorded-docker-output.md)) before any domain logic is written (roadmap item 0.7). Each "Expected" becomes "Confirmed: …" or a correction, and the spec is updated where it differs.
+These were believed true, then checked against real output captured from the demo stack ([ADR-0006](adr/0006-test-against-recorded-docker-output.md)) before any domain logic was written (roadmap item 0.7). The capture (`ui/src/test/fixtures/wwis-demo/`) ran on Docker Desktop 4.102.0 for Windows, Docker Engine 29.10.1, Compose 5.8.1, on 12 Dec 2026. Each row says what was confirmed or corrected.
 
-| ID | Assumption | Expected |
+| ID | Assumption | Result |
 |---|---|---|
-| A1 | `health_status` events carry the new status in `Action` | `Action` is `health_status: healthy` / `health_status: unhealthy` / `health_status: starting` |
-| A2 | Compose stores dependencies on the container | label `com.docker.compose.depends_on`, comma-separated `service:condition:restart`, e.g. `db:service_healthy:false` |
-| A3 | `die` events carry the exit code | `Actor.Attributes.exitCode` as a string |
-| A4 | How far back `docker events --since` reaches | limited recent history; backfill from `inspect` must cover the rest |
-| A5 | `--format {{json .}}` quoting through `ddClient.docker.cli.exec` on Windows | works without extra quotes; if not, use `"{{json .}}"` as in the SDK docs' `info` example |
-| A6 | `docker stats --format {{json .}}` fields | `ID`, `Name`, `CPUPerc` ("12.34%"), `MemUsage` ("12.5MiB / 1.9GiB"), `NetIO` ("1.2kB / 0B"), `BlockIO`, `MemPerc`, `PIDs` |
-| A7 | Port conflict error text on Docker Desktop | `State.Error` contains `port is already allocated` |
-| A8 | Automatic restarts and events | an automatic restart emits `die` then `start` (a `restart` event may or may not appear), so FR-T9 counts starts |
-| A9 | JSON event line shape | `{"Type":"container","Action":…,"Actor":{"ID":…,"Attributes":{…}},"time":…,"timeNano":…}` |
-| A10 | Compose `up` with an unhealthy dependency | `api` is created but never started |
+| A1 | `health_status` events carry the new status in `Action` | Corrected: `Action` is `health_status: healthy` or `health_status: unhealthy`. There is no `health_status: starting` event: a container with a healthcheck is `starting` from its `start` event until its first `health_status` event. |
+| A2 | Compose stores dependencies on the container | Confirmed: label `com.docker.compose.depends_on` with `service:condition:restart`, e.g. `db:service_healthy:false` on `api` and `cache:service_started:false` on `web`. A service without dependencies has the label set to `""`. The demo has at most one dependency per service, so the comma between several isn't in the fixtures. |
+| A3 | `die` events carry the exit code | Confirmed: `Actor.Attributes.exitCode` as a string, e.g. `"137"`. `exec_die` events carry one too, for the healthcheck command. |
+| A4 | How far back `docker events --since` reaches | Corrected: the daemon keeps only its last 256 events, of every container and every type. Healthchecks add three events per check (`exec_create`, `exec_start`, `exec_die`), so with the demo stack running, `--since` reached back only about 80 s and had already lost the `create` events of 10 of the 11 captured containers. Backfill from `inspect` (FR-T5) covers most of a project's history, not only old projects. The capture script records events live for this reason. |
+| A5 | `--format {{json .}}` quoting through `ddClient.docker.cli.exec` on Windows | Not confirmed yet: with Node's `execFile` and an argument array (no shell) on Windows, `{{json .}}` works as one argument without extra quotes. `ddClient.docker.cli.exec` is checked with the Docker Desktop gateway (roadmap item 2.3); if it needs quotes, use `"{{json .}}"` as in the SDK docs' `info` example. |
+| A6 | `docker stats --format {{json .}}` fields | Confirmed: `BlockIO` ("5.29MB / 12.3kB"), `CPUPerc` ("0.00%"), `Container` (the id or name as given), `ID` (the 12-character short id), `MemPerc` ("0.12%"), `MemUsage` ("18.86MiB / 15.57GiB"), `Name`, `NetIO` ("1.81kB / 126B"), `PIDs` ("25"), all strings. |
+| A7 | Port conflict error text on Docker Desktop | Confirmed: `State.Error` is `failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (…): Bind for 0.0.0.0:18080 failed: port is already allocated`. The container that lost the port stays in `State.Status` `created` with `ExitCode` 128, a zero `StartedAt` and only a `create` event. |
+| A8 | Automatic restarts and events | Confirmed: each automatic restart emits `die` then `start`, and no `restart` event. `worker` (`on-failure:5`) has 6 `start` and 6 `die` events and `RestartCount` 5, so FR-T9 counts the starts after the first. |
+| A9 | JSON event line shape | Confirmed, with one more field: `{"Type":"container","Action":…,"Actor":{"ID":…,"Attributes":{…}},"scope":"local","time":…,"timeNano":…}`. `time` (seconds) and `timeNano` are numbers; `timeNano` has 19 digits, more than a JavaScript number holds exactly, so `JSON.parse` rounds it to a multiple of 256 ns, which keeps millisecond precision. `Attributes` holds every container label plus `image`, `name` and, on `die`, `exitCode`. `--filter type=container` also returns `exec_create: <command>`, `exec_start: <command>` and `exec_die` for every healthcheck run (231 of the 269 lines in the capture); they aren't `EventKind`s. `oom` comes before `die`. |
+| A10 | Compose `up` with an unhealthy dependency | Confirmed: `api` is created and never started (only a `create` event; `StartedAt` is `0001-01-01T00:00:00Z`). Compose stops waiting and starting at its first failure: in the capture, `web`'s port conflict ended the wait for `db` (`condition "service_healthy" of service "db" not reached: interrupted by the failure of Container wwis-demo-web-1`). In an earlier run the conflict came before `docs`, `hog` and `oneshot` had started, and they stayed `created`. |
 
 ## 14. Glossary
 
