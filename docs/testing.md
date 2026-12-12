@@ -33,7 +33,7 @@ Docker's own extension test helper (`@docker/extension-test-helper`) is experime
 | `ids.txt` | the captured container ids: the demo stack, one plain container and one one-off container |
 | `inspect.json` | `docker inspect` of those containers |
 | `stats.jsonl` | one `docker stats --no-stream --format {{json .}}` sample |
-| `logs/<service>-<n>.txt` | `docker logs --tail 50 --timestamps` per container |
+| `logs/<service>-<n>.txt` | `docker logs --tail 50 --timestamps` per container, stdout and stderr in the order Docker prints them; the plain and one-off containers use their container name (`wwis-plain.txt`, `wwis-oneoff.txt`) |
 | `compose-up.txt` | stderr of `docker compose up`, which is expected to report errors |
 | `meta.json` | capture window, Docker version, capture date |
 
