@@ -24,6 +24,6 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  /* Runs in Node and reads files with node:fs, so tsconfig.node.json checks it */
-  "exclude": ["src/packaging.test.ts"]
+  /* Run in Node and read files with node:fs, so tsconfig.node.json checks them */
+  "exclude": ["src/packaging.test.ts", "src/test/fixtures.test.ts"]
 }

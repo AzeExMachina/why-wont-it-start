@@ -40,16 +40,23 @@ services:
     command: ["sh", "-c", "echo 'worker: REDIS_URL is not set' >&2; exit 1"]
     restart: on-failure:5
 
-  web:            # S6 weak dependency on cache
+  web:            # S6 weak dependency on cache; S7 loses port 18080 to admin
     image: nginx:1.27-alpine
     ports: ["18080:80"]
     depends_on:
       cache:
         condition: service_started
+      admin:      # start after admin holds the port, so the conflict comes last
+        condition: service_healthy
 
-  admin:          # S7 port conflict with web on 18080
+  admin:          # S7 holds port 18080
     image: nginx:1.27-alpine
     ports: ["18080:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 2s
+      retries: 3
 
   hog:            # S8 out of memory
     image: busybox:1.36

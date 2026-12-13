@@ -84,7 +84,7 @@ Each finding has: rule ID, severity (`error`, `blocked`, `warning`, `info`), ser
 | **FR-D4** Out of memory | "`hog` ran out of memory" | `State.OOMKilled` is true, or an `oom` event was seen | error | memory limit (`HostConfig.Memory`, "no limit" if 0), exit code | "Raise the memory limit (`mem_limit`) or fix the memory use." |
 | **FR-D5** Blocked by dependency | "`api` is waiting for `db`" | container was never started and one of its dependencies doesn't meet its condition (`service_healthy` → not healthy; `service_started` → not running; `service_completed_successfully` → not exited with 0) | blocked | dependency, condition, dependency's current phase, link to the dependency's own finding | "Fix `db` first; `api` starts once `db` is healthy." |
 | **FR-D6** Weak dependency | "`web` doesn't wait for `cache` to be ready" | a dependency has a healthcheck but the condition is `service_started` | info | dependency, condition | "Use `condition: service_healthy` so `web` waits for `cache`." |
-| **FR-D7** Exited with error | "`oneshot` exited with code 2" | last exit code ≠ 0, not restarting, not already covered by FR-D1 or FR-D4 | error | exit code + meaning, last 20 log lines | "Read the error in the logs." |
+| **FR-D7** Exited with error | "`oneshot` exited with code 2" | last exit code ≠ 0, not restarting, not already covered by FR-D1, FR-D3 or FR-D4. Docker also sets an exit code on a container that failed to start: 128 after a port conflict (§13 A7), 127 when the command doesn't exist | error | exit code + meaning, `State.Error` if set, last 20 log lines | "Read the error in the logs." |
 | **FR-D8** Slow start | "`docs` took 40 s to become healthy" | time from start to first `healthy` > 30 s (constant `SLOW_START_MS = 30000`) | warning | duration | "Expected for heavy services; otherwise check start-up work." |
 
 - **FR-D9 — Exit codes in words.** Exit codes are explained: 0 success · 1 application error · 2 misuse / usage error · 125 Docker couldn't run the container · 126 command can't be executed (permissions) · 127 command not found · 128+n killed by signal n, with names for 130 (SIGINT, Ctrl+C), 134 (SIGABRT), 137 (SIGKILL: out of memory, `docker kill`, or stop timeout), 139 (SIGSEGV, crash), 143 (SIGTERM, normal stop). Any other code: "exited with code N".
@@ -122,6 +122,7 @@ Each finding has: rule ID, severity (`error`, `blocked`, `warning`, `info`), ser
 - **NFR-6 — Code quality.** TypeScript `strict`. The `domain/` folder has no imports from React, MUI or the Extensions SDK. Line coverage ≥ 90 % in `domain/` and ≥ 80 % overall.
 - **NFR-7 — Robust parsing.** Malformed or unexpected CLI output never crashes the UI: bad lines are skipped and counted, and the count is visible in a debug panel.
 - **NFR-8 — Packaging.** The image passes `docker extension validate` and declares every required label (§9).
+- **NFR-9 — Recorded fixtures.** Unit and component tests run on real Docker output that `scripts/capture-fixtures.mjs` records from the demo stack (§10, [ADR-0006](adr/0006-test-against-recorded-docker-output.md)): a `wwis-demo` set with the demo's containers, one plain container and one one-off container, and an `empty` set. The fixtures are public, so the script keeps only the captured containers' events and removes personal data before writing: the values of `com.docker.compose.project.working_dir`, `com.docker.compose.project.config_files` and `com.docker.compose.project.environment_file` become `/redacted` wherever they appear, `Config.Env` keeps only `PATH`, and no file contains a local path.
 
 ## 6. Architecture
 
@@ -357,16 +358,23 @@ services:
     command: ["sh", "-c", "echo 'worker: REDIS_URL is not set' >&2; exit 1"]
     restart: on-failure:5
 
-  web:            # S6 weak dependency on cache
+  web:            # S6 weak dependency on cache; S7 loses port 18080 to admin
     image: nginx:1.27-alpine
     ports: ["18080:80"]
     depends_on:
       cache:
         condition: service_started
+      admin:      # start after admin holds the port, so the conflict comes last
+        condition: service_healthy
 
-  admin:          # S7 port conflict with web on 18080
+  admin:          # S7 holds port 18080
     image: nginx:1.27-alpine
     ports: ["18080:80"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 2s
+      retries: 3
 
   hog:            # S8 out of memory
     image: busybox:1.36
@@ -379,7 +387,7 @@ services:
     command: ["sh", "-c", "echo 'migration failed: table users already exists' >&2; exit 2"]
 ```
 
-Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected to report errors**: that is the point of the demo.
+Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected to report errors**: that is the point of the demo. Compose stops starting services at its first failure (§13 A10), so `web` waits for `admin` to be healthy: the port conflict then comes about two seconds after the other services have started instead of racing them, and `admin` always holds the port.
 
 | Scenario | Service | Expected after ~60 s | Finding |
 |---|---|---|---|
@@ -388,8 +396,8 @@ Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected 
 | S3 | db | unhealthy | FR-D2 (root cause of S4) |
 | S4 | api | created, never started | FR-D5 blocked by db |
 | S5 | worker | exited after several restarts, code 1 | FR-D1 |
-| S6 | web | running (if it won the port) | FR-D6 |
-| S7 | admin or web | the one that started second fails | FR-D3 |
+| S6 | web | created, never started (it loses the port, S7) | FR-D6 |
+| S7 | admin, web | `admin` holds port 18080; `web` starts once `admin` is healthy and fails | FR-D3 on `web` |
 | S8 | hog | oom-killed, code 137 | FR-D4 |
 | S9 | oneshot | exited, code 2 | FR-D7 |
 
@@ -415,20 +423,20 @@ Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected 
 
 ## 13. Assumptions to confirm
 
-These are believed true but must be confirmed against real output captured from the demo stack ([ADR-0006](adr/0006-test-against-recorded-docker-output.md)) before any domain logic is written (roadmap item 0.7). Each "Expected" becomes "Confirmed: …" or a correction, and the spec is updated where it differs.
+These were believed true, then checked against real output captured from the demo stack ([ADR-0006](adr/0006-test-against-recorded-docker-output.md)) before any domain logic was written (roadmap item 0.7). The capture (`ui/src/test/fixtures/wwis-demo/`) ran on Docker Desktop 4.102.0 for Windows, Docker Engine 29.10.1, Compose 5.8.1, on 13 Dec 2026. Each row says what was confirmed or corrected.
 
-| ID | Assumption | Expected |
+| ID | Assumption | Result |
 |---|---|---|
-| A1 | `health_status` events carry the new status in `Action` | `Action` is `health_status: healthy` / `health_status: unhealthy` / `health_status: starting` |
-| A2 | Compose stores dependencies on the container | label `com.docker.compose.depends_on`, comma-separated `service:condition:restart`, e.g. `db:service_healthy:false` |
-| A3 | `die` events carry the exit code | `Actor.Attributes.exitCode` as a string |
-| A4 | How far back `docker events --since` reaches | limited recent history; backfill from `inspect` must cover the rest |
-| A5 | `--format {{json .}}` quoting through `ddClient.docker.cli.exec` on Windows | works without extra quotes; if not, use `"{{json .}}"` as in the SDK docs' `info` example |
-| A6 | `docker stats --format {{json .}}` fields | `ID`, `Name`, `CPUPerc` ("12.34%"), `MemUsage` ("12.5MiB / 1.9GiB"), `NetIO` ("1.2kB / 0B"), `BlockIO`, `MemPerc`, `PIDs` |
-| A7 | Port conflict error text on Docker Desktop | `State.Error` contains `port is already allocated` |
-| A8 | Automatic restarts and events | an automatic restart emits `die` then `start` (a `restart` event may or may not appear), so FR-T9 counts starts |
-| A9 | JSON event line shape | `{"Type":"container","Action":…,"Actor":{"ID":…,"Attributes":{…}},"time":…,"timeNano":…}` |
-| A10 | Compose `up` with an unhealthy dependency | `api` is created but never started |
+| A1 | `health_status` events carry the new status in `Action` | Corrected: `Action` is `health_status: healthy` or `health_status: unhealthy`. There is no `health_status: starting` event: a container with a healthcheck is `starting` from its `start` event until its first `health_status` event. |
+| A2 | Compose stores dependencies on the container | Confirmed: label `com.docker.compose.depends_on` with `service:condition:restart`, e.g. `db:service_healthy:false` on `api`. Several dependencies are separated by commas: `admin:service_healthy:false,cache:service_started:false` on `web`. A service without dependencies has the label set to `""`. |
+| A3 | `die` events carry the exit code | Confirmed: `Actor.Attributes.exitCode` as a string, e.g. `"137"`. `exec_die` events carry one too, for the healthcheck command. |
+| A4 | How far back `docker events --since` reaches | Corrected: the daemon keeps only its last 256 events, of every container and every type. Healthchecks add three events per check (`exec_create`, `exec_start`, `exec_die`), so with the demo stack running, `--since` reached back only about 55 s, less than the capture's 75 s wait, and had already lost the `create` events of every captured container. Backfill from `inspect` (FR-T5) covers most of a project's history, not only old projects. The capture script records events live for this reason. |
+| A5 | `--format {{json .}}` quoting through `ddClient.docker.cli.exec` on Windows | Not confirmed yet: with Node's `execFile` and an argument array (no shell) on Windows, `{{json .}}` works as one argument without extra quotes. `ddClient.docker.cli.exec` is checked with the Docker Desktop gateway (roadmap item 2.3); if it needs quotes, use `"{{json .}}"` as in the SDK docs' `info` example. |
+| A6 | `docker stats --format {{json .}}` fields | Confirmed: `BlockIO` ("5.16MB / 12.3kB"), `CPUPerc` ("0.00%"), `Container` (the id or name as given), `ID` (the 12-character short id), `MemPerc` ("0.14%"), `MemUsage` ("22.61MiB / 15.57GiB"), `Name`, `NetIO` ("2.45kB / 126B"), `PIDs` ("25"), all strings. |
+| A7 | Port conflict error text on Docker Desktop | Confirmed: `State.Error` is `failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (…): Bind for 0.0.0.0:18080 failed: port is already allocated`. The container that lost the port stays in `State.Status` `created` with `ExitCode` 128, a zero `StartedAt` and only a `create` event. |
+| A8 | Automatic restarts and events | Confirmed: each automatic restart emits `die` then `start`, and no `restart` event. `worker` (`on-failure:5`) has 6 `start` and 6 `die` events and `RestartCount` 5, so FR-T9 counts the starts after the first. |
+| A9 | JSON event line shape | Confirmed, with one more field: `{"Type":"container","Action":…,"Actor":{"ID":…,"Attributes":{…}},"scope":"local","time":…,"timeNano":…}`. `time` (seconds) and `timeNano` are numbers; `timeNano` has 19 digits, more than a JavaScript number holds exactly, so `JSON.parse` rounds it to a multiple of 256 ns, which keeps millisecond precision. `Attributes` holds every container label plus `image`, `name` and, on `die`, `exitCode`. `--filter type=container` also returns `exec_create: <command>`, `exec_start: <command>` and `exec_die` for every healthcheck run (345 of the 384 lines in the capture); they aren't `EventKind`s. `oom` comes before `die`. |
+| A10 | Compose `up` with an unhealthy dependency | Confirmed: `api` is created and never started (only a `create` event; `StartedAt` is `0001-01-01T00:00:00Z`). Compose stops waiting and starting at its first failure: in the capture, `web`'s port conflict ended the wait for `db` (`condition "service_healthy" of service "db" not reached: interrupted by the failure of Container wwis-demo-web-1`). Before `web` waited for `admin` (§10), the conflict raced the other starts, and in one run `docs`, `hog` and `oneshot` stayed `created`. |
 
 ## 14. Glossary
 

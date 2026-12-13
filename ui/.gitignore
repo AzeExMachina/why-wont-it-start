@@ -1,5 +1,7 @@
 # Logs
 logs
+# except the container logs recorded as test fixtures
+!src/test/fixtures/*/logs
 *.log
 npm-debug.log*
 yarn-debug.log*
