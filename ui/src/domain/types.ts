@@ -1,0 +1,65 @@
+// The data model of spec §7. Pure types: no React, MUI, SDK or I/O.
+
+export type Phase =
+  | 'created' | 'starting' | 'running' | 'healthy' | 'unhealthy'
+  | 'exited' | 'oom-killed' | 'removed';
+
+export type EventKind =
+  | 'create' | 'start' | 'die' | 'restart' | 'oom' | 'kill' | 'stop'
+  | 'destroy' | 'health';
+
+export interface DockerEvent {        // one parsed `docker events` line
+  kind: EventKind;
+  containerId: string;
+  project: string;                    // com.docker.compose.project
+  service: string;                    // com.docker.compose.service
+  timeMs: number;                     // from timeNano, ms precision
+  exitCode?: number;                  // die
+  health?: 'starting' | 'healthy' | 'unhealthy';
+  raw: string;                        // original line, for debugging
+}
+
+export type DependencyCondition =
+  | 'service_started' | 'service_healthy' | 'service_completed_successfully';
+
+export interface Dependency { service: string; condition: DependencyCondition; restart: boolean; }
+
+export interface ContainerInfo {      // from `docker inspect`
+  id: string; name: string; project: string; service: string;
+  number: number; oneOff: boolean;
+  createdMs: number; startedMs?: number; finishedMs?: number;
+  status: string;                     // State.Status
+  exitCode?: number; oomKilled: boolean; error?: string; restartCount: number;
+  restarting: boolean;
+  hasHealthcheck: boolean; healthcheckTest?: string[];
+  health?: { status: string; failingStreak: number; lastOutput?: string; lastExitCode?: number };
+  memoryLimitBytes: number;           // 0 = no limit
+  ports: { host: number; container: number; protocol: string }[];
+  networks: string[];
+  dependsOn: Dependency[];
+}
+
+export interface PhaseSpan { phase: Phase; fromMs: number; toMs?: number; exitCode?: number; approximate?: boolean; }
+
+export interface ContainerTimeline {
+  containerId: string; service: string; number: number;
+  spans: PhaseSpan[]; markers: DockerEvent[];
+  firstStartMs?: number; firstHealthyMs?: number; restarts: number;
+}
+
+export type Severity = 'error' | 'blocked' | 'warning' | 'info';
+
+export interface Finding {
+  ruleId: 'FR-D1' | 'FR-D2' | 'FR-D3' | 'FR-D4' | 'FR-D5' | 'FR-D6' | 'FR-D7' | 'FR-D8';
+  severity: Severity; service: string; containerId: string;
+  title: string; explanation: string; nextStep: string;
+  evidence: { label: string; value: string }[];
+  rootCause: boolean; blockedBy?: string;     // service name
+  sinceMs: number; resolvedMs?: number;
+}
+
+export interface StatsSample {
+  containerId: string; atMs: number;
+  cpuPercent: number; memBytes: number; memLimitBytes: number;
+  netRxBytes: number; netTxBytes: number;
+}

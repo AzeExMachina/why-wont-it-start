@@ -120,7 +120,7 @@ Each finding has: rule ID, severity (`error`, `blocked`, `warning`, `info`), ser
 - **NFR-4 — Look and accessibility.** Uses the official Docker MUI theme (`DockerMuiV6ThemeProvider`, MUI v6), works in light and dark mode, meets WCAG AA contrast, is usable with the keyboard, never relies on colour alone.
 - **NFR-5 — Platforms.** Docker Desktop on Windows (primary development platform), macOS and Linux.
 - **NFR-6 — Code quality.** TypeScript `strict`. The `domain/` folder has no imports from React, MUI or the Extensions SDK. Line coverage ≥ 90 % in `domain/` and ≥ 80 % overall.
-- **NFR-7 — Robust parsing.** Malformed or unexpected CLI output never crashes the UI: bad lines are skipped and counted, and the count is visible in a debug panel.
+- **NFR-7 — Robust parsing.** Malformed or unexpected CLI output never crashes the UI: bad lines are skipped and counted, and the count is visible in a debug panel. A bad line is one that can't be read: not JSON, or JSON without the fields the parser needs (for `docker events`, see "Event lines" in §7). Blank lines and well-formed output the extension doesn't use, such as the healthchecks' `exec_*` events, are dropped without being counted, so the count shows only real problems.
 - **NFR-8 — Packaging.** The image passes `docker extension validate` and declares every required label (§9).
 - **NFR-9 — Recorded fixtures.** Unit and component tests run on real Docker output that `scripts/capture-fixtures.mjs` records from the demo stack (§10, [ADR-0006](adr/0006-test-against-recorded-docker-output.md)): a `wwis-demo` set with the demo's containers, one plain container and one one-off container, and an `empty` set. The fixtures are public, so the script keeps only the captured containers' events and removes personal data before writing: the values of `com.docker.compose.project.working_dir`, `com.docker.compose.project.config_files` and `com.docker.compose.project.environment_file` become `/redacted` wherever they appear, `Config.Env` keeps only `PATH`, and no file contains a local path.
 
@@ -248,6 +248,12 @@ export interface StatsSample {
   netRxBytes: number; netTxBytes: number;
 }
 ```
+
+**Event lines** (`domain/events.ts`). `parseEventLine` reads one line of `docker events --format {{json .}}` (shape in §13 A9) and returns a `DockerEvent` or `null`; `parseEventLines` reads many and returns `{ events, skipped }`.
+- `Action` `create`, `start`, `die`, `restart`, `oom`, `kill`, `stop` and `destroy` give the `EventKind` of the same name. `health_status: starting`, `health_status: healthy` and `health_status: unhealthy` give `health` with that status (Docker sends only the last two, A1).
+- `project` and `service` come from the labels `com.docker.compose.project` and `com.docker.compose.service`. `timeMs` is `timeNano` in whole milliseconds, rounded down. `exitCode` is `Actor.Attributes.exitCode` as a number, on `die` only; it is left out when the attribute isn't a whole number.
+- Every other line gives `null`. Only bad lines count as skipped (NFR-7): a line that isn't a JSON object with a string `Type`, a string `Action`, an `Actor` with a string `ID` and an object `Attributes`, and a numeric `timeNano`. Blank lines, events of other types, other actions (`exec_create: …`, `exec_start: …`, `exec_die`, `health_status` with another status, `pause`, …) and containers without both Compose labels are dropped without being counted.
+- Events of one-off containers are kept: they are dropped where a project's containers are known (FR-P2).
 
 ## 8. Docker commands
 
