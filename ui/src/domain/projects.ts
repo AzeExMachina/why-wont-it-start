@@ -1,9 +1,11 @@
+import { parseDependsOn } from './dependencies';
 import type { ContainerInfo, Finding, Project, ProjectStatus } from './types';
 
 const PROJECT_LABEL = 'com.docker.compose.project';
 const SERVICE_LABEL = 'com.docker.compose.service';
 const NUMBER_LABEL = 'com.docker.compose.container-number';
 const ONEOFF_LABEL = 'com.docker.compose.oneoff';
+const DEPENDS_ON_LABEL = 'com.docker.compose.depends_on';
 
 /** Docker's time for a container that never started or never stopped. */
 const ZERO_TIME_MS = Date.parse('0001-01-01T00:00:00Z');
@@ -104,6 +106,7 @@ export function toContainerInfo(item: unknown): ContainerInfo | null {
   const error = textOf(state.Error);
   const healthcheckTest = healthcheckTestOf(config.Healthcheck);
   const health = healthOf(state.Health);
+  const { dependencies, skipped } = parseDependsOn(textOf(labels[DEPENDS_ON_LABEL]));
 
   return {
     id,
@@ -127,8 +130,8 @@ export function toContainerInfo(item: unknown): ContainerInfo | null {
     memoryLimitBytes: integerOf(hostConfig.Memory) ?? 0,
     ports: publishedPorts(networkSettings, hostConfig),
     networks: Object.keys(fieldsOf(networkSettings.Networks)),
-    // Read from the label com.docker.compose.depends_on by parseDependsOn (FR-D5), which doesn't exist yet.
-    dependsOn: [],
+    dependsOn: dependencies,
+    ...(skipped === 0 ? {} : { skippedDependencies: skipped }),
   };
 }
 

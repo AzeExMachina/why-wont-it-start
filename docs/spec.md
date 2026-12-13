@@ -221,6 +221,7 @@ export interface ContainerInfo {      // from `docker inspect`
   ports: { host: number; container: number; protocol: string }[];
   networks: string[];
   dependsOn: Dependency[];
+  skippedDependencies?: number;       // depends_on entries that couldn't be read (NFR-7)
 }
 
 export type ProjectStatus = 'error' | 'blocked' | 'starting' | 'ok';   // FR-P1
@@ -275,8 +276,13 @@ export interface StatsSample {
 - `memoryLimitBytes` is `HostConfig.Memory`.
 - `ports` are the published ports: the bindings in `NetworkSettings.Ports` while the container has any, otherwise the ones it asks for in `HostConfig.PortBindings`, so `web`, which lost its port, still shows 18080 (A7). A port bound on both IPv4 and IPv6 is listed once. A port that is exposed but not published (`"6379/tcp": null`), or whose host port isn't a whole number (a random host port not bound yet), is left out.
 - `networks` are the names in `NetworkSettings.Networks`.
-- `dependsOn` is the label `com.docker.compose.depends_on`, read by `parseDependsOn` (A2).
+- `dependsOn` is the label `com.docker.compose.depends_on` read by `parseDependsOn` (see "Dependencies"); `skippedDependencies` is the number of entries it skipped, left out when there are none.
 - Any other field that is missing or has an unexpected type is left out, or takes its empty value (`""`, `0`, `false`, `[]`) where `ContainerInfo` requires one (NFR-7).
+
+**Dependencies** (`domain/dependencies.ts`). `parseDependsOn(label?: string)` reads the label `com.docker.compose.depends_on` (A2) and returns `{ dependencies, skipped }`.
+- The label is a comma-separated list of `service:condition:restart` entries, such as `admin:service_healthy:false,cache:service_started:false` on `web`. An entry gives a `Dependency` when it has exactly three parts separated by `:`: a non-empty service name, one of the conditions `service_started`, `service_healthy` and `service_completed_successfully`, and `true` or `false` for `restart`.
+- Any other entry, such as one with an unknown condition, is skipped and counted (NFR-7). A missing label, or an empty one (`""`, a service without dependencies), gives no dependencies and skips nothing.
+- Dependencies are ordered by service name: the order of the entries in the label isn't documented, and findings (FR-D5, FR-D6) and the map (FR-M1, FR-M2) must not depend on it.
 
 **Projects** (`domain/projects.ts`). `groupProjects` groups containers into projects and services by their labels and leaves out one-off containers (FR-P2), so a project with only one-off containers isn't listed. Projects and services are ordered by name, a service's containers by `number` (FR-T1). `projectStatus(project, findings)` gives the project's status (FR-P1), matching findings to the project's containers by `containerId`.
 

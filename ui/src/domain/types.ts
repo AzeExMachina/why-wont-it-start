@@ -37,6 +37,7 @@ export interface ContainerInfo {      // from `docker inspect`
   ports: { host: number; container: number; protocol: string }[];
   networks: string[];
   dependsOn: Dependency[];
+  skippedDependencies?: number;       // depends_on entries that couldn't be read (NFR-7)
 }
 
 export type ProjectStatus = 'error' | 'blocked' | 'starting' | 'ok';   // FR-P1
