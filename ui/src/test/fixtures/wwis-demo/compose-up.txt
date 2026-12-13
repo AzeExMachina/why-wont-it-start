@@ -1,40 +1,42 @@
  Network wwis-demo_default Creating 
  Network wwis-demo_default Created 
  Container wwis-demo-worker-1 Creating 
- Container wwis-demo-cache-1 Creating 
- Container wwis-demo-admin-1 Creating 
  Container wwis-demo-oneshot-1 Creating 
  Container wwis-demo-docs-1 Creating 
- Container wwis-demo-hog-1 Creating 
  Container wwis-demo-db-1 Creating 
- Container wwis-demo-worker-1 Created 
+ Container wwis-demo-hog-1 Creating 
+ Container wwis-demo-cache-1 Creating 
+ Container wwis-demo-admin-1 Creating 
  Container wwis-demo-docs-1 Created 
- Container wwis-demo-cache-1 Created 
- Container wwis-demo-web-1 Creating 
  Container wwis-demo-hog-1 Created 
  Container wwis-demo-oneshot-1 Created 
+ Container wwis-demo-worker-1 Created 
  Container wwis-demo-admin-1 Created 
  Container wwis-demo-db-1 Created 
  Container wwis-demo-api-1 Creating 
- Container wwis-demo-web-1 Created 
+ Container wwis-demo-cache-1 Created 
+ Container wwis-demo-web-1 Creating 
  Container wwis-demo-api-1 Created 
- Container wwis-demo-cache-1 Starting 
- Container wwis-demo-hog-1 Starting 
- Container wwis-demo-oneshot-1 Starting 
+ Container wwis-demo-web-1 Created 
+ Container wwis-demo-admin-1 Starting 
  Container wwis-demo-worker-1 Starting 
  Container wwis-demo-db-1 Starting 
+ Container wwis-demo-hog-1 Starting 
+ Container wwis-demo-oneshot-1 Starting 
+ Container wwis-demo-cache-1 Starting 
  Container wwis-demo-docs-1 Starting 
- Container wwis-demo-admin-1 Starting 
- Container wwis-demo-hog-1 Started 
- Container wwis-demo-cache-1 Started 
- Container wwis-demo-web-1 Starting 
- Container wwis-demo-oneshot-1 Started 
  Container wwis-demo-worker-1 Started 
+ Container wwis-demo-admin-1 Started 
+ Container wwis-demo-admin-1 Waiting 
  Container wwis-demo-db-1 Started 
  Container wwis-demo-db-1 Waiting 
+ Container wwis-demo-hog-1 Started 
+ Container wwis-demo-oneshot-1 Started 
+ Container wwis-demo-cache-1 Started 
  Container wwis-demo-docs-1 Started 
- Container wwis-demo-admin-1 Started 
- Container wwis-demo-web-1 Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (f13d94bd106c21a91a873c77f4dc24edb9cb5d5a1358d5976d3565fe4684a4d1): Bind for 0.0.0.0:18080 failed: port is already allocated 
+ Container wwis-demo-admin-1 Healthy 
+ Container wwis-demo-web-1 Starting 
+ Container wwis-demo-web-1 Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (1ec72400757df5412ee5d416f58a3ef6eaedc1bf29ec960b39d6fdb7551e12e4): Bind for 0.0.0.0:18080 failed: port is already allocated 
  Container wwis-demo-api-1 not started: condition "service_healthy" of service "db" not reached: interrupted by the failure of Container wwis-demo-web-1 
  Container wwis-demo-db-1 Skipped: condition "service_healthy" of service "db" not reached: interrupted by the failure of Container wwis-demo-web-1 
-Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (f13d94bd106c21a91a873c77f4dc24edb9cb5d5a1358d5976d3565fe4684a4d1): Bind for 0.0.0.0:18080 failed: port is already allocated
+Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (1ec72400757df5412ee5d416f58a3ef6eaedc1bf29ec960b39d6fdb7551e12e4): Bind for 0.0.0.0:18080 failed: port is already allocated

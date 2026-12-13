@@ -1,7 +1,7 @@
 [
     {
-        "Id": "c4c2348d98550860cc59cc444a1ecaad4ad138d2bd328ce7f5d9e4c2400d6fd9",
-        "Created": "2026-12-12T13:50:20.070323784Z",
+        "Id": "92954d79dbd4a3d1acab53784a980f84961e15bb55a866f3c5a86c1cb7a03cea",
+        "Created": "2026-12-12T23:59:31.408845887Z",
         "Path": "sh",
         "Args": [
             "-c",
@@ -17,13 +17,13 @@
             "Pid": 0,
             "ExitCode": 2,
             "Error": "",
-            "StartedAt": "2026-12-12T13:50:20.224722828Z",
-            "FinishedAt": "2026-12-12T13:50:20.403323684Z"
+            "StartedAt": "2026-12-12T23:59:31.608759083Z",
+            "FinishedAt": "2026-12-12T23:59:31.788236894Z"
         },
         "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
-        "ResolvConfPath": "/var/lib/docker/containers/c4c2348d98550860cc59cc444a1ecaad4ad138d2bd328ce7f5d9e4c2400d6fd9/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/c4c2348d98550860cc59cc444a1ecaad4ad138d2bd328ce7f5d9e4c2400d6fd9/hostname",
-        "HostsPath": "/var/lib/docker/containers/c4c2348d98550860cc59cc444a1ecaad4ad138d2bd328ce7f5d9e4c2400d6fd9/hosts",
+        "ResolvConfPath": "/var/lib/docker/containers/92954d79dbd4a3d1acab53784a980f84961e15bb55a866f3c5a86c1cb7a03cea/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/92954d79dbd4a3d1acab53784a980f84961e15bb55a866f3c5a86c1cb7a03cea/hostname",
+        "HostsPath": "/var/lib/docker/containers/92954d79dbd4a3d1acab53784a980f84961e15bb55a866f3c5a86c1cb7a03cea/hosts",
         "LogPath": "",
         "Name": "/wwis-oneoff",
         "RestartCount": 0,
@@ -135,7 +135,7 @@
         },
         "Mounts": [],
         "Config": {
-            "Hostname": "c4c2348d9855",
+            "Hostname": "92954d79dbd4",
             "Domainname": "",
             "User": "",
             "AttachStdin": true,
@@ -165,7 +165,7 @@
                 "com.docker.compose.project.config_files": "/redacted",
                 "com.docker.compose.project.working_dir": "/redacted",
                 "com.docker.compose.service": "oneshot",
-                "com.docker.compose.slug": "82b88f6b4e48a54a9f6156234a2e98b40b03f94a8907f07d30074ad59bb04ded",
+                "com.docker.compose.slug": "53651626aa9fbf5772ff0c6ccc2cd7a4a51820d3f81645616214d0d20543f9bb",
                 "com.docker.compose.version": "5.8.1"
             }
         },
@@ -182,7 +182,7 @@
                     ],
                     "DriverOpts": null,
                     "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
                     "EndpointID": "",
                     "Gateway": "",
                     "IPAddress": "",
@@ -193,7 +193,7 @@
                     "GlobalIPv6PrefixLen": 0,
                     "DNSNames": [
                         "wwis-oneoff",
-                        "c4c2348d9855"
+                        "92954d79dbd4"
                     ]
                 }
             }
@@ -218,8 +218,240 @@
         }
     },
     {
-        "Id": "efe41b87d2544f786fd6c8abebedfd6be74987263a9e96aaa00dd63519f6966b",
-        "Created": "2026-12-12T13:50:17.53383262Z",
+        "Id": "d66cbc2c8554fe45a807e073f6e39f49413376a54a8922a98f6c4b0ca0a0e10e",
+        "Created": "2026-12-12T23:59:27.283873595Z",
+        "Path": "/docker-entrypoint.sh",
+        "Args": [
+            "nginx",
+            "-g",
+            "daemon off;"
+        ],
+        "State": {
+            "Status": "created",
+            "Running": false,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 0,
+            "ExitCode": 128,
+            "Error": "failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (1ec72400757df5412ee5d416f58a3ef6eaedc1bf29ec960b39d6fdb7551e12e4): Bind for 0.0.0.0:18080 failed: port is already allocated",
+            "StartedAt": "0001-01-01T00:00:00Z",
+            "FinishedAt": "0001-01-01T00:00:00Z"
+        },
+        "Image": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+        "ResolvConfPath": "/var/lib/docker/containers/d66cbc2c8554fe45a807e073f6e39f49413376a54a8922a98f6c4b0ca0a0e10e/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/d66cbc2c8554fe45a807e073f6e39f49413376a54a8922a98f6c4b0ca0a0e10e/hostname",
+        "HostsPath": "/var/lib/docker/containers/d66cbc2c8554fe45a807e073f6e39f49413376a54a8922a98f6c4b0ca0a0e10e/hosts",
+        "LogPath": "",
+        "Name": "/wwis-demo-web-1",
+        "RestartCount": 0,
+        "Driver": "overlayfs",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": null,
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "local",
+                "Config": {}
+            },
+            "NetworkMode": "wwis-demo_default",
+            "PortBindings": {
+                "80/tcp": [
+                    {
+                        "HostIp": "",
+                        "HostPort": "18080"
+                    }
+                ]
+            },
+            "RestartPolicy": {
+                "Name": "no",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "ConsoleSize": [
+                0,
+                0
+            ],
+            "CapAdd": null,
+            "CapDrop": null,
+            "CgroupnsMode": "private",
+            "Dns": null,
+            "DnsOptions": null,
+            "DnsSearch": null,
+            "ExtraHosts": [],
+            "GroupAdd": null,
+            "IpcMode": "private",
+            "Cgroup": "",
+            "Links": null,
+            "OomScoreAdj": 0,
+            "PidMode": "",
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "SecurityOpt": null,
+            "UTSMode": "",
+            "UsernsMode": "",
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Isolation": "",
+            "CpuShares": 0,
+            "Memory": 0,
+            "NanoCpus": 0,
+            "CgroupParent": "",
+            "BlkioWeight": 0,
+            "BlkioWeightDevice": null,
+            "BlkioDeviceReadBps": null,
+            "BlkioDeviceWriteBps": null,
+            "BlkioDeviceReadIOps": null,
+            "BlkioDeviceWriteIOps": null,
+            "CpuPeriod": 0,
+            "CpuQuota": 0,
+            "CpuRealtimePeriod": 0,
+            "CpuRealtimeRuntime": 0,
+            "CpusetCpus": "",
+            "CpusetMems": "",
+            "Devices": null,
+            "DeviceCgroupRules": null,
+            "DeviceRequests": null,
+            "MemoryReservation": 0,
+            "MemorySwap": 0,
+            "MemorySwappiness": null,
+            "OomKillDisable": null,
+            "PidsLimit": null,
+            "Ulimits": null,
+            "CpuCount": 0,
+            "CpuPercent": 0,
+            "IOMaximumIOps": 0,
+            "IOMaximumBandwidth": 0,
+            "MaskedPaths": [
+                "/proc/acpi",
+                "/proc/asound",
+                "/proc/interrupts",
+                "/proc/kcore",
+                "/proc/keys",
+                "/proc/latency_stats",
+                "/proc/sched_debug",
+                "/proc/scsi",
+                "/proc/timer_list",
+                "/proc/timer_stats",
+                "/sys/devices/virtual/powercap",
+                "/sys/firmware"
+            ],
+            "ReadonlyPaths": [
+                "/proc/bus",
+                "/proc/fs",
+                "/proc/irq",
+                "/proc/sys",
+                "/proc/sysrq-trigger"
+            ]
+        },
+        "Storage": {
+            "RootFS": {
+                "Snapshot": {
+                    "Name": "overlayfs"
+                }
+            }
+        },
+        "Mounts": [],
+        "Config": {
+            "Hostname": "d66cbc2c8554",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "ExposedPorts": {
+                "80/tcp": {}
+            },
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "Cmd": [
+                "nginx",
+                "-g",
+                "daemon off;"
+            ],
+            "Image": "nginx:1.27-alpine",
+            "Volumes": null,
+            "WorkingDir": "/",
+            "Entrypoint": [
+                "/docker-entrypoint.sh"
+            ],
+            "Labels": {
+                "com.docker.compose.config-hash": "87a24e442f638a8aa4e7593238f91dac733a344d77ac679b07dc5d89b478f937",
+                "com.docker.compose.container-number": "1",
+                "com.docker.compose.depends_on": "admin:service_healthy:false,cache:service_started:false",
+                "com.docker.compose.image": "sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
+                "com.docker.compose.oneoff": "False",
+                "com.docker.compose.project": "wwis-demo",
+                "com.docker.compose.project.config_files": "/redacted",
+                "com.docker.compose.project.working_dir": "/redacted",
+                "com.docker.compose.service": "web",
+                "com.docker.compose.version": "5.8.1",
+                "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
+            },
+            "StopSignal": "SIGQUIT"
+        },
+        "NetworkSettings": {
+            "SandboxID": "",
+            "SandboxKey": "",
+            "Ports": {},
+            "Networks": {
+                "wwis-demo_default": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": [
+                        "wwis-demo-web-1",
+                        "web"
+                    ],
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "",
+                    "EndpointID": "",
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "MacAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": null
+                }
+            }
+        },
+        "ImageManifestDescriptor": {
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": "sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
+            "size": 2495,
+            "annotations": {
+                "com.docker.official-images.bashbrew.arch": "amd64",
+                "org.opencontainers.image.base.digest": "sha256:816d6a9736a3ccb74b5b0eb915c4ffb37bf6b7a98e7aaa715001ce3235a8a019",
+                "org.opencontainers.image.base.name": "nginx:1.27.5-alpine-slim",
+                "org.opencontainers.image.created": "2025-04-16T17:07:33Z",
+                "org.opencontainers.image.revision": "eaf8875a1967d24cea6ed8b37109075e39ed9e43",
+                "org.opencontainers.image.source": "https://github.com/nginx/docker-nginx.git#eaf8875a1967d24cea6ed8b37109075e39ed9e43:mainline/alpine",
+                "org.opencontainers.image.url": "https://hub.docker.com/_/nginx",
+                "org.opencontainers.image.version": "1.27.5-alpine"
+            },
+            "platform": {
+                "architecture": "amd64",
+                "os": "linux"
+            }
+        }
+    },
+    {
+        "Id": "33506f0e0d8568c2e6c4c1d5d4671d2697d9156545e9d01ab03bf6b9c159dd3f",
+        "Created": "2026-12-12T23:59:27.268480839Z",
         "Path": "sleep",
         "Args": [
             "3600"
@@ -352,7 +584,7 @@
         },
         "Mounts": [],
         "Config": {
-            "Hostname": "efe41b87d254",
+            "Hostname": "33506f0e0d85",
             "Domainname": "",
             "User": "",
             "AttachStdin": false,
@@ -432,33 +664,67 @@
         }
     },
     {
-        "Id": "11e577846b578af7844faefec7088486461a23569f3f37947891a952ca600cea",
-        "Created": "2026-12-12T13:50:17.475276734Z",
-        "Path": "/docker-entrypoint.sh",
+        "Id": "8da54942b87357893d35a8103a3fb377af15f901f591504899e5130bc7cdf70e",
+        "Created": "2026-12-12T23:59:26.897048148Z",
+        "Path": "docker-entrypoint.sh",
         "Args": [
-            "nginx",
-            "-g",
-            "daemon off;"
+            "redis-server"
         ],
         "State": {
-            "Status": "created",
-            "Running": false,
+            "Status": "running",
+            "Running": true,
             "Paused": false,
             "Restarting": false,
             "OOMKilled": false,
             "Dead": false,
-            "Pid": 0,
-            "ExitCode": 128,
-            "Error": "failed to set up container networking: driver failed programming external connectivity on endpoint wwis-demo-web-1 (f13d94bd106c21a91a873c77f4dc24edb9cb5d5a1358d5976d3565fe4684a4d1): Bind for 0.0.0.0:18080 failed: port is already allocated",
-            "StartedAt": "0001-01-01T00:00:00Z",
-            "FinishedAt": "0001-01-01T00:00:00Z"
+            "Pid": 62645,
+            "ExitCode": 0,
+            "Error": "",
+            "StartedAt": "2026-12-12T23:59:28.874283034Z",
+            "FinishedAt": "0001-01-01T00:00:00Z",
+            "Health": {
+                "Status": "healthy",
+                "FailingStreak": 0,
+                "Log": [
+                    {
+                        "Start": "2026-12-13T00:00:38.827876593Z",
+                        "End": "2026-12-13T00:00:38.879247027Z",
+                        "ExitCode": 0,
+                        "Output": "PONG\n"
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:40.880540927Z",
+                        "End": "2026-12-13T00:00:40.927868296Z",
+                        "ExitCode": 0,
+                        "Output": "PONG\n"
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:42.928475952Z",
+                        "End": "2026-12-13T00:00:42.977510524Z",
+                        "ExitCode": 0,
+                        "Output": "PONG\n"
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:44.978982483Z",
+                        "End": "2026-12-13T00:00:45.027376038Z",
+                        "ExitCode": 0,
+                        "Output": "PONG\n"
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:47.028052308Z",
+                        "End": "2026-12-13T00:00:47.077750138Z",
+                        "ExitCode": 0,
+                        "Output": "PONG\n"
+                    }
+                ]
+            }
         },
-        "Image": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
-        "ResolvConfPath": "/var/lib/docker/containers/11e577846b578af7844faefec7088486461a23569f3f37947891a952ca600cea/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/11e577846b578af7844faefec7088486461a23569f3f37947891a952ca600cea/hostname",
-        "HostsPath": "/var/lib/docker/containers/11e577846b578af7844faefec7088486461a23569f3f37947891a952ca600cea/hosts",
+        "Image": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+        "ResolvConfPath": "/var/lib/docker/containers/8da54942b87357893d35a8103a3fb377af15f901f591504899e5130bc7cdf70e/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/8da54942b87357893d35a8103a3fb377af15f901f591504899e5130bc7cdf70e/hostname",
+        "HostsPath": "/var/lib/docker/containers/8da54942b87357893d35a8103a3fb377af15f901f591504899e5130bc7cdf70e/hosts",
         "LogPath": "",
-        "Name": "/wwis-demo-web-1",
+        "Name": "/wwis-demo-cache-1",
         "RestartCount": 0,
         "Driver": "overlayfs",
         "Platform": "linux",
@@ -474,14 +740,7 @@
                 "Config": {}
             },
             "NetworkMode": "wwis-demo_default",
-            "PortBindings": {
-                "80/tcp": [
-                    {
-                        "HostIp": "",
-                        "HostPort": "18080"
-                    }
-                ]
-            },
+            "PortBindings": {},
             "RestartPolicy": {
                 "Name": "no",
                 "MaximumRetryCount": 0
@@ -573,16 +832,27 @@
                 }
             }
         },
-        "Mounts": [],
+        "Mounts": [
+            {
+                "Type": "volume",
+                "Name": "82a1cb3229dc60d5687d35f80cfa42f17148661f5c37a4989e01b623aa0288cf",
+                "Source": "/var/lib/docker/volumes/82a1cb3229dc60d5687d35f80cfa42f17148661f5c37a4989e01b623aa0288cf/_data",
+                "Destination": "/data",
+                "Driver": "local",
+                "Mode": "",
+                "RW": true,
+                "Propagation": ""
+            }
+        ],
         "Config": {
-            "Hostname": "11e577846b57",
+            "Hostname": "8da54942b873",
             "Domainname": "",
             "User": "",
             "AttachStdin": false,
             "AttachStdout": true,
             "AttachStderr": true,
             "ExposedPorts": {
-                "80/tcp": {}
+                "6379/tcp": {}
             },
             "Tty": false,
             "OpenStdin": false,
@@ -591,71 +861,85 @@
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
             ],
             "Cmd": [
-                "nginx",
-                "-g",
-                "daemon off;"
+                "redis-server"
             ],
-            "Image": "nginx:1.27-alpine",
-            "Volumes": null,
-            "WorkingDir": "/",
+            "Healthcheck": {
+                "Test": [
+                    "CMD",
+                    "redis-cli",
+                    "ping"
+                ],
+                "Interval": 2000000000,
+                "Timeout": 2000000000,
+                "Retries": 5
+            },
+            "Image": "redis:7-alpine",
+            "Volumes": {
+                "/data": {}
+            },
+            "WorkingDir": "/data",
             "Entrypoint": [
-                "/docker-entrypoint.sh"
+                "docker-entrypoint.sh"
             ],
             "Labels": {
-                "com.docker.compose.config-hash": "87a24e442f638a8aa4e7593238f91dac733a344d77ac679b07dc5d89b478f937",
+                "com.docker.compose.config-hash": "c5661d970504efc0cdb5d63532b79eddd0293e6aed264ed4c467704d59696a40",
                 "com.docker.compose.container-number": "1",
-                "com.docker.compose.depends_on": "cache:service_started:false",
-                "com.docker.compose.image": "sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
+                "com.docker.compose.depends_on": "",
+                "com.docker.compose.image": "sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446",
                 "com.docker.compose.oneoff": "False",
                 "com.docker.compose.project": "wwis-demo",
                 "com.docker.compose.project.config_files": "/redacted",
                 "com.docker.compose.project.working_dir": "/redacted",
-                "com.docker.compose.service": "web",
-                "com.docker.compose.version": "5.8.1",
-                "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>"
-            },
-            "StopSignal": "SIGQUIT"
+                "com.docker.compose.service": "cache",
+                "com.docker.compose.version": "5.8.1"
+            }
         },
         "NetworkSettings": {
-            "SandboxID": "",
-            "SandboxKey": "",
-            "Ports": {},
+            "SandboxID": "ff659e27b94f812e7157ef2f1e7145e2713b00ef79d1c8b5ef68b8490bf93ce2",
+            "SandboxKey": "/var/run/docker/netns/ff659e27b94f",
+            "Ports": {
+                "6379/tcp": null
+            },
             "Networks": {
                 "wwis-demo_default": {
                     "IPAMConfig": null,
                     "Links": null,
                     "Aliases": [
-                        "wwis-demo-web-1",
-                        "web"
+                        "wwis-demo-cache-1",
+                        "cache"
                     ],
                     "DriverOpts": null,
                     "GwPriority": 0,
-                    "NetworkID": "",
-                    "EndpointID": "",
-                    "Gateway": "",
-                    "IPAddress": "",
-                    "MacAddress": "",
-                    "IPPrefixLen": 0,
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
+                    "EndpointID": "f96a42e29e275f3e56d09148fd22871188b90fdc883b7ef32d7d73e8478b877d",
+                    "Gateway": "172.18.0.1",
+                    "IPAddress": "172.18.0.3",
+                    "MacAddress": "aa:56:85:e6:5a:83",
+                    "IPPrefixLen": 16,
                     "IPv6Gateway": "",
                     "GlobalIPv6Address": "",
                     "GlobalIPv6PrefixLen": 0,
-                    "DNSNames": null
+                    "DNSNames": [
+                        "wwis-demo-cache-1",
+                        "cache",
+                        "8da54942b873"
+                    ]
                 }
             }
         },
         "ImageManifestDescriptor": {
             "mediaType": "application/vnd.oci.image.manifest.v1+json",
-            "digest": "sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
-            "size": 2495,
+            "digest": "sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446",
+            "size": 2287,
             "annotations": {
                 "com.docker.official-images.bashbrew.arch": "amd64",
-                "org.opencontainers.image.base.digest": "sha256:816d6a9736a3ccb74b5b0eb915c4ffb37bf6b7a98e7aaa715001ce3235a8a019",
-                "org.opencontainers.image.base.name": "nginx:1.27.5-alpine-slim",
-                "org.opencontainers.image.created": "2025-04-16T17:07:33Z",
-                "org.opencontainers.image.revision": "eaf8875a1967d24cea6ed8b37109075e39ed9e43",
-                "org.opencontainers.image.source": "https://github.com/nginx/docker-nginx.git#eaf8875a1967d24cea6ed8b37109075e39ed9e43:mainline/alpine",
-                "org.opencontainers.image.url": "https://hub.docker.com/_/nginx",
-                "org.opencontainers.image.version": "1.27.5-alpine"
+                "org.opencontainers.image.base.digest": "sha256:9db2934886712d877c932e07249c75a59e6ca27adfbccc05261987a17bef2d63",
+                "org.opencontainers.image.base.name": "alpine:3.22",
+                "org.opencontainers.image.created": "2026-11-09T20:08:26Z",
+                "org.opencontainers.image.revision": "346d38e447b5f2266de15081b60f952448c93594",
+                "org.opencontainers.image.source": "https://github.com/redis/docker-library-redis.git#346d38e447b5f2266de15081b60f952448c93594:alpine",
+                "org.opencontainers.image.url": "https://hub.docker.com/_/redis",
+                "org.opencontainers.image.version": "7.4.12-alpine"
             },
             "platform": {
                 "architecture": "amd64",
@@ -664,8 +948,8 @@
         }
     },
     {
-        "Id": "23ce37439cdad24de52f88b295e7718485ac36247efcfa6ec34a0e5c3b614d78",
-        "Created": "2026-12-12T13:50:17.159210279Z",
+        "Id": "522f435249780da34a9ed6f3a1fa6aeaecb262e3e3c36af4a8c85619b0d7b0e7",
+        "Created": "2026-12-12T23:59:26.882210397Z",
         "Path": "sleep",
         "Args": [
             "3600"
@@ -677,42 +961,42 @@
             "Restarting": false,
             "OOMKilled": false,
             "Dead": false,
-            "Pid": 95339,
+            "Pid": 62340,
             "ExitCode": 0,
             "Error": "",
-            "StartedAt": "2026-12-12T13:50:18.672459052Z",
+            "StartedAt": "2026-12-12T23:59:27.985085858Z",
             "FinishedAt": "0001-01-01T00:00:00Z",
             "Health": {
                 "Status": "unhealthy",
                 "FailingStreak": 25,
                 "Log": [
                     {
-                        "Start": "2026-12-12T13:51:22.676988466Z",
-                        "End": "2026-12-12T13:51:22.717181319Z",
+                        "Start": "2026-12-13T00:00:32.221347491Z",
+                        "End": "2026-12-13T00:00:32.276133345Z",
                         "ExitCode": 1,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:25.717795642Z",
-                        "End": "2026-12-12T13:51:25.756341645Z",
+                        "Start": "2026-12-13T00:00:35.276643564Z",
+                        "End": "2026-12-13T00:00:35.327387293Z",
                         "ExitCode": 1,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:28.756966598Z",
-                        "End": "2026-12-12T13:51:28.79736818Z",
+                        "Start": "2026-12-13T00:00:38.3279042Z",
+                        "End": "2026-12-13T00:00:38.376630068Z",
                         "ExitCode": 1,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:31.798640883Z",
-                        "End": "2026-12-12T13:51:31.838657721Z",
+                        "Start": "2026-12-13T00:00:41.377158244Z",
+                        "End": "2026-12-13T00:00:41.428806723Z",
                         "ExitCode": 1,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:34.839712803Z",
-                        "End": "2026-12-12T13:51:34.878841739Z",
+                        "Start": "2026-12-13T00:00:44.429866564Z",
+                        "End": "2026-12-13T00:00:44.482186955Z",
                         "ExitCode": 1,
                         "Output": ""
                     }
@@ -720,9 +1004,9 @@
             }
         },
         "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
-        "ResolvConfPath": "/var/lib/docker/containers/23ce37439cdad24de52f88b295e7718485ac36247efcfa6ec34a0e5c3b614d78/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/23ce37439cdad24de52f88b295e7718485ac36247efcfa6ec34a0e5c3b614d78/hostname",
-        "HostsPath": "/var/lib/docker/containers/23ce37439cdad24de52f88b295e7718485ac36247efcfa6ec34a0e5c3b614d78/hosts",
+        "ResolvConfPath": "/var/lib/docker/containers/522f435249780da34a9ed6f3a1fa6aeaecb262e3e3c36af4a8c85619b0d7b0e7/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/522f435249780da34a9ed6f3a1fa6aeaecb262e3e3c36af4a8c85619b0d7b0e7/hostname",
+        "HostsPath": "/var/lib/docker/containers/522f435249780da34a9ed6f3a1fa6aeaecb262e3e3c36af4a8c85619b0d7b0e7/hosts",
         "LogPath": "",
         "Name": "/wwis-demo-db-1",
         "RestartCount": 0,
@@ -834,7 +1118,7 @@
         },
         "Mounts": [],
         "Config": {
-            "Hostname": "23ce37439cda",
+            "Hostname": "522f43524978",
             "Domainname": "",
             "User": "",
             "AttachStdin": false,
@@ -877,8 +1161,8 @@
             }
         },
         "NetworkSettings": {
-            "SandboxID": "90b0c4ffd4cc42804fafd902e61107262d26840a197b279cf3c0111a9cc465ef",
-            "SandboxKey": "/var/run/docker/netns/90b0c4ffd4cc",
+            "SandboxID": "256e26f02e6c808c5647c5527f093eca70e375a0b8921843de91c126d116fb28",
+            "SandboxKey": "/var/run/docker/netns/256e26f02e6c",
             "Ports": {},
             "Networks": {
                 "wwis-demo_default": {
@@ -890,11 +1174,11 @@
                     ],
                     "DriverOpts": null,
                     "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
-                    "EndpointID": "3ffbaadb24eb848750fcab7e95ed622cc18ebd7c5c70c71a607939f99279ce06",
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
+                    "EndpointID": "617f3a98ff02f6411905bb30eecf642ff906b98413070be5b99f905a343722b1",
                     "Gateway": "172.18.0.1",
-                    "IPAddress": "172.18.0.2",
-                    "MacAddress": "ea:1a:13:77:8b:cd",
+                    "IPAddress": "172.18.0.4",
+                    "MacAddress": "6e:99:93:e6:20:d4",
                     "IPPrefixLen": 16,
                     "IPv6Gateway": "",
                     "GlobalIPv6Address": "",
@@ -902,7 +1186,7 @@
                     "DNSNames": [
                         "wwis-demo-db-1",
                         "db",
-                        "23ce37439cda"
+                        "522f43524978"
                     ]
                 }
             }
@@ -927,8 +1211,8 @@
         }
     },
     {
-        "Id": "f7b85345e220b13bd3abf94a560221864e362cfaad1ec801da47e654746beae6",
-        "Created": "2026-12-12T13:50:17.153240025Z",
+        "Id": "80cacc13faa358b75f81d823aab2baa05621fb5b44491143de3288f77d71d91c",
+        "Created": "2026-12-12T23:59:26.880096173Z",
         "Path": "/docker-entrypoint.sh",
         "Args": [
             "nginx",
@@ -942,16 +1226,52 @@
             "Restarting": false,
             "OOMKilled": false,
             "Dead": false,
-            "Pid": 95529,
+            "Pid": 62174,
             "ExitCode": 0,
             "Error": "",
-            "StartedAt": "2026-12-12T13:50:19.115439572Z",
-            "FinishedAt": "0001-01-01T00:00:00Z"
+            "StartedAt": "2026-12-12T23:59:27.691677906Z",
+            "FinishedAt": "0001-01-01T00:00:00Z",
+            "Health": {
+                "Status": "healthy",
+                "FailingStreak": 0,
+                "Log": [
+                    {
+                        "Start": "2026-12-13T00:00:37.572251052Z",
+                        "End": "2026-12-13T00:00:37.630105981Z",
+                        "ExitCode": 0,
+                        "Output": ""
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:39.631107922Z",
+                        "End": "2026-12-13T00:00:39.678389505Z",
+                        "ExitCode": 0,
+                        "Output": ""
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:41.678953088Z",
+                        "End": "2026-12-13T00:00:41.727143586Z",
+                        "ExitCode": 0,
+                        "Output": ""
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:43.728635962Z",
+                        "End": "2026-12-13T00:00:43.779561512Z",
+                        "ExitCode": 0,
+                        "Output": ""
+                    },
+                    {
+                        "Start": "2026-12-13T00:00:45.780161783Z",
+                        "End": "2026-12-13T00:00:45.829120002Z",
+                        "ExitCode": 0,
+                        "Output": ""
+                    }
+                ]
+            }
         },
         "Image": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
-        "ResolvConfPath": "/var/lib/docker/containers/f7b85345e220b13bd3abf94a560221864e362cfaad1ec801da47e654746beae6/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/f7b85345e220b13bd3abf94a560221864e362cfaad1ec801da47e654746beae6/hostname",
-        "HostsPath": "/var/lib/docker/containers/f7b85345e220b13bd3abf94a560221864e362cfaad1ec801da47e654746beae6/hosts",
+        "ResolvConfPath": "/var/lib/docker/containers/80cacc13faa358b75f81d823aab2baa05621fb5b44491143de3288f77d71d91c/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/80cacc13faa358b75f81d823aab2baa05621fb5b44491143de3288f77d71d91c/hostname",
+        "HostsPath": "/var/lib/docker/containers/80cacc13faa358b75f81d823aab2baa05621fb5b44491143de3288f77d71d91c/hosts",
         "LogPath": "",
         "Name": "/wwis-demo-admin-1",
         "RestartCount": 0,
@@ -1070,7 +1390,7 @@
         },
         "Mounts": [],
         "Config": {
-            "Hostname": "f7b85345e220",
+            "Hostname": "80cacc13faa3",
             "Domainname": "",
             "User": "",
             "AttachStdin": false,
@@ -1090,6 +1410,19 @@
                 "-g",
                 "daemon off;"
             ],
+            "Healthcheck": {
+                "Test": [
+                    "CMD",
+                    "wget",
+                    "-q",
+                    "-O",
+                    "/dev/null",
+                    "http://127.0.0.1/"
+                ],
+                "Interval": 2000000000,
+                "Timeout": 2000000000,
+                "Retries": 3
+            },
             "Image": "nginx:1.27-alpine",
             "Volumes": null,
             "WorkingDir": "/",
@@ -1097,7 +1430,7 @@
                 "/docker-entrypoint.sh"
             ],
             "Labels": {
-                "com.docker.compose.config-hash": "87a24e442f638a8aa4e7593238f91dac733a344d77ac679b07dc5d89b478f937",
+                "com.docker.compose.config-hash": "fd1f9d181beef7991e60d7debad0267c41955d77c3397fac9dbb216b1cdaf7d0",
                 "com.docker.compose.container-number": "1",
                 "com.docker.compose.depends_on": "",
                 "com.docker.compose.image": "sha256:62223d644fa234c3a1cc785ee14242ec47a77364226f1c811d2f669f96dc2ac8",
@@ -1112,8 +1445,8 @@
             "StopSignal": "SIGQUIT"
         },
         "NetworkSettings": {
-            "SandboxID": "651cb57ff0241a5b65afc54861a73ba6aa08bd777baa232e2538b5010692dd3b",
-            "SandboxKey": "/var/run/docker/netns/651cb57ff024",
+            "SandboxID": "8c85a84da3c933902ffb5a5eeda291472233614798e89fdfaf743525be0fa0e9",
+            "SandboxKey": "/var/run/docker/netns/8c85a84da3c9",
             "Ports": {
                 "80/tcp": [
                     {
@@ -1136,11 +1469,11 @@
                     ],
                     "DriverOpts": null,
                     "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
-                    "EndpointID": "56d0f1e2f16c094ca691af3efce3527b4a983afe5d91886a5b54698ecfb36374",
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
+                    "EndpointID": "a0c96f3f7167ad4fc963bfa244f1c5d70ff567af36927466318416d8813285c3",
                     "Gateway": "172.18.0.1",
-                    "IPAddress": "172.18.0.4",
-                    "MacAddress": "2a:f5:3a:db:ff:6b",
+                    "IPAddress": "172.18.0.2",
+                    "MacAddress": "16:4b:72:0a:f0:75",
                     "IPPrefixLen": 16,
                     "IPv6Gateway": "",
                     "GlobalIPv6Address": "",
@@ -1148,7 +1481,7 @@
                     "DNSNames": [
                         "wwis-demo-admin-1",
                         "admin",
-                        "f7b85345e220"
+                        "80cacc13faa3"
                     ]
                 }
             }
@@ -1174,734 +1507,8 @@
         }
     },
     {
-        "Id": "bf1612b74bcdf20323eff45bb39f67658a8cec31d1e54f77a70b8a24437670ad",
-        "Created": "2026-12-12T13:50:17.136461959Z",
-        "Path": "sh",
-        "Args": [
-            "-c",
-            "echo 'migration failed: table users already exists' >&2; exit 2"
-        ],
-        "State": {
-            "Status": "exited",
-            "Running": false,
-            "Paused": false,
-            "Restarting": false,
-            "OOMKilled": false,
-            "Dead": false,
-            "Pid": 0,
-            "ExitCode": 2,
-            "Error": "",
-            "StartedAt": "2026-12-12T13:50:18.190797134Z",
-            "FinishedAt": "2026-12-12T13:50:18.352061779Z"
-        },
-        "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
-        "ResolvConfPath": "/var/lib/docker/containers/bf1612b74bcdf20323eff45bb39f67658a8cec31d1e54f77a70b8a24437670ad/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/bf1612b74bcdf20323eff45bb39f67658a8cec31d1e54f77a70b8a24437670ad/hostname",
-        "HostsPath": "/var/lib/docker/containers/bf1612b74bcdf20323eff45bb39f67658a8cec31d1e54f77a70b8a24437670ad/hosts",
-        "LogPath": "",
-        "Name": "/wwis-demo-oneshot-1",
-        "RestartCount": 0,
-        "Driver": "overlayfs",
-        "Platform": "linux",
-        "MountLabel": "",
-        "ProcessLabel": "",
-        "AppArmorProfile": "",
-        "ExecIDs": null,
-        "HostConfig": {
-            "Binds": null,
-            "ContainerIDFile": "",
-            "LogConfig": {
-                "Type": "local",
-                "Config": {}
-            },
-            "NetworkMode": "wwis-demo_default",
-            "PortBindings": {},
-            "RestartPolicy": {
-                "Name": "no",
-                "MaximumRetryCount": 0
-            },
-            "AutoRemove": false,
-            "VolumeDriver": "",
-            "VolumesFrom": null,
-            "ConsoleSize": [
-                0,
-                0
-            ],
-            "CapAdd": null,
-            "CapDrop": null,
-            "CgroupnsMode": "private",
-            "Dns": null,
-            "DnsOptions": null,
-            "DnsSearch": null,
-            "ExtraHosts": [],
-            "GroupAdd": null,
-            "IpcMode": "private",
-            "Cgroup": "",
-            "Links": null,
-            "OomScoreAdj": 0,
-            "PidMode": "",
-            "Privileged": false,
-            "PublishAllPorts": false,
-            "ReadonlyRootfs": false,
-            "SecurityOpt": null,
-            "UTSMode": "",
-            "UsernsMode": "",
-            "ShmSize": 67108864,
-            "Runtime": "runc",
-            "Isolation": "",
-            "CpuShares": 0,
-            "Memory": 0,
-            "NanoCpus": 0,
-            "CgroupParent": "",
-            "BlkioWeight": 0,
-            "BlkioWeightDevice": null,
-            "BlkioDeviceReadBps": null,
-            "BlkioDeviceWriteBps": null,
-            "BlkioDeviceReadIOps": null,
-            "BlkioDeviceWriteIOps": null,
-            "CpuPeriod": 0,
-            "CpuQuota": 0,
-            "CpuRealtimePeriod": 0,
-            "CpuRealtimeRuntime": 0,
-            "CpusetCpus": "",
-            "CpusetMems": "",
-            "Devices": null,
-            "DeviceCgroupRules": null,
-            "DeviceRequests": null,
-            "MemoryReservation": 0,
-            "MemorySwap": 0,
-            "MemorySwappiness": null,
-            "OomKillDisable": null,
-            "PidsLimit": null,
-            "Ulimits": null,
-            "CpuCount": 0,
-            "CpuPercent": 0,
-            "IOMaximumIOps": 0,
-            "IOMaximumBandwidth": 0,
-            "MaskedPaths": [
-                "/proc/acpi",
-                "/proc/asound",
-                "/proc/interrupts",
-                "/proc/kcore",
-                "/proc/keys",
-                "/proc/latency_stats",
-                "/proc/sched_debug",
-                "/proc/scsi",
-                "/proc/timer_list",
-                "/proc/timer_stats",
-                "/sys/devices/virtual/powercap",
-                "/sys/firmware"
-            ],
-            "ReadonlyPaths": [
-                "/proc/bus",
-                "/proc/fs",
-                "/proc/irq",
-                "/proc/sys",
-                "/proc/sysrq-trigger"
-            ]
-        },
-        "Storage": {
-            "RootFS": {
-                "Snapshot": {
-                    "Name": "overlayfs"
-                }
-            }
-        },
-        "Mounts": [],
-        "Config": {
-            "Hostname": "bf1612b74bcd",
-            "Domainname": "",
-            "User": "",
-            "AttachStdin": false,
-            "AttachStdout": true,
-            "AttachStderr": true,
-            "Tty": false,
-            "OpenStdin": false,
-            "StdinOnce": false,
-            "Env": [
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-            ],
-            "Cmd": [
-                "sh",
-                "-c",
-                "echo 'migration failed: table users already exists' >&2; exit 2"
-            ],
-            "Image": "busybox:1.36",
-            "Volumes": null,
-            "WorkingDir": "",
-            "Entrypoint": null,
-            "Labels": {
-                "com.docker.compose.config-hash": "b3b467d6aa8a59fa216967f456db92b1e68066701196e7fc429aefc109be00bf",
-                "com.docker.compose.container-number": "1",
-                "com.docker.compose.depends_on": "",
-                "com.docker.compose.image": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
-                "com.docker.compose.oneoff": "False",
-                "com.docker.compose.project": "wwis-demo",
-                "com.docker.compose.project.config_files": "/redacted",
-                "com.docker.compose.project.working_dir": "/redacted",
-                "com.docker.compose.service": "oneshot",
-                "com.docker.compose.version": "5.8.1"
-            }
-        },
-        "NetworkSettings": {
-            "SandboxID": "",
-            "SandboxKey": "",
-            "Ports": {},
-            "Networks": {
-                "wwis-demo_default": {
-                    "IPAMConfig": null,
-                    "Links": null,
-                    "Aliases": [
-                        "wwis-demo-oneshot-1",
-                        "oneshot"
-                    ],
-                    "DriverOpts": null,
-                    "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
-                    "EndpointID": "",
-                    "Gateway": "",
-                    "IPAddress": "",
-                    "MacAddress": "",
-                    "IPPrefixLen": 0,
-                    "IPv6Gateway": "",
-                    "GlobalIPv6Address": "",
-                    "GlobalIPv6PrefixLen": 0,
-                    "DNSNames": [
-                        "wwis-demo-oneshot-1",
-                        "oneshot",
-                        "bf1612b74bcd"
-                    ]
-                }
-            }
-        },
-        "ImageManifestDescriptor": {
-            "mediaType": "application/vnd.oci.image.manifest.v1+json",
-            "digest": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
-            "size": 610,
-            "annotations": {
-                "com.docker.official-images.bashbrew.arch": "amd64",
-                "org.opencontainers.image.base.name": "scratch",
-                "org.opencontainers.image.created": "2026-03-18T22:39:12Z",
-                "org.opencontainers.image.revision": "c1375496373e76f680b1ef5f713500e98921a45c",
-                "org.opencontainers.image.source": "https://github.com/docker-library/busybox.git",
-                "org.opencontainers.image.url": "https://hub.docker.com/_/busybox",
-                "org.opencontainers.image.version": "1.36.1-glibc"
-            },
-            "platform": {
-                "architecture": "amd64",
-                "os": "linux"
-            }
-        }
-    },
-    {
-        "Id": "3eee059d6a5021b78c9d3aed02715a554dfb13eebbadd272e6e4cf61597ed45e",
-        "Created": "2026-12-12T13:50:17.128784736Z",
-        "Path": "sh",
-        "Args": [
-            "-c",
-            "tail /dev/zero"
-        ],
-        "State": {
-            "Status": "exited",
-            "Running": false,
-            "Paused": false,
-            "Restarting": false,
-            "OOMKilled": true,
-            "Dead": false,
-            "Pid": 0,
-            "ExitCode": 137,
-            "Error": "",
-            "StartedAt": "2026-12-12T13:50:17.669388466Z",
-            "FinishedAt": "2026-12-12T13:50:17.900478384Z"
-        },
-        "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
-        "ResolvConfPath": "/var/lib/docker/containers/3eee059d6a5021b78c9d3aed02715a554dfb13eebbadd272e6e4cf61597ed45e/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/3eee059d6a5021b78c9d3aed02715a554dfb13eebbadd272e6e4cf61597ed45e/hostname",
-        "HostsPath": "/var/lib/docker/containers/3eee059d6a5021b78c9d3aed02715a554dfb13eebbadd272e6e4cf61597ed45e/hosts",
-        "LogPath": "",
-        "Name": "/wwis-demo-hog-1",
-        "RestartCount": 0,
-        "Driver": "overlayfs",
-        "Platform": "linux",
-        "MountLabel": "",
-        "ProcessLabel": "",
-        "AppArmorProfile": "",
-        "ExecIDs": null,
-        "HostConfig": {
-            "Binds": null,
-            "ContainerIDFile": "",
-            "LogConfig": {
-                "Type": "local",
-                "Config": {}
-            },
-            "NetworkMode": "wwis-demo_default",
-            "PortBindings": {},
-            "RestartPolicy": {
-                "Name": "no",
-                "MaximumRetryCount": 0
-            },
-            "AutoRemove": false,
-            "VolumeDriver": "",
-            "VolumesFrom": null,
-            "ConsoleSize": [
-                0,
-                0
-            ],
-            "CapAdd": null,
-            "CapDrop": null,
-            "CgroupnsMode": "private",
-            "Dns": null,
-            "DnsOptions": null,
-            "DnsSearch": null,
-            "ExtraHosts": [],
-            "GroupAdd": null,
-            "IpcMode": "private",
-            "Cgroup": "",
-            "Links": null,
-            "OomScoreAdj": 0,
-            "PidMode": "",
-            "Privileged": false,
-            "PublishAllPorts": false,
-            "ReadonlyRootfs": false,
-            "SecurityOpt": null,
-            "UTSMode": "",
-            "UsernsMode": "",
-            "ShmSize": 67108864,
-            "Runtime": "runc",
-            "Isolation": "",
-            "CpuShares": 0,
-            "Memory": 16777216,
-            "NanoCpus": 0,
-            "CgroupParent": "",
-            "BlkioWeight": 0,
-            "BlkioWeightDevice": null,
-            "BlkioDeviceReadBps": null,
-            "BlkioDeviceWriteBps": null,
-            "BlkioDeviceReadIOps": null,
-            "BlkioDeviceWriteIOps": null,
-            "CpuPeriod": 0,
-            "CpuQuota": 0,
-            "CpuRealtimePeriod": 0,
-            "CpuRealtimeRuntime": 0,
-            "CpusetCpus": "",
-            "CpusetMems": "",
-            "Devices": null,
-            "DeviceCgroupRules": null,
-            "DeviceRequests": null,
-            "MemoryReservation": 0,
-            "MemorySwap": 16777216,
-            "MemorySwappiness": null,
-            "OomKillDisable": null,
-            "PidsLimit": null,
-            "Ulimits": null,
-            "CpuCount": 0,
-            "CpuPercent": 0,
-            "IOMaximumIOps": 0,
-            "IOMaximumBandwidth": 0,
-            "MaskedPaths": [
-                "/proc/acpi",
-                "/proc/asound",
-                "/proc/interrupts",
-                "/proc/kcore",
-                "/proc/keys",
-                "/proc/latency_stats",
-                "/proc/sched_debug",
-                "/proc/scsi",
-                "/proc/timer_list",
-                "/proc/timer_stats",
-                "/sys/devices/virtual/powercap",
-                "/sys/firmware"
-            ],
-            "ReadonlyPaths": [
-                "/proc/bus",
-                "/proc/fs",
-                "/proc/irq",
-                "/proc/sys",
-                "/proc/sysrq-trigger"
-            ]
-        },
-        "Storage": {
-            "RootFS": {
-                "Snapshot": {
-                    "Name": "overlayfs"
-                }
-            }
-        },
-        "Mounts": [],
-        "Config": {
-            "Hostname": "3eee059d6a50",
-            "Domainname": "",
-            "User": "",
-            "AttachStdin": false,
-            "AttachStdout": true,
-            "AttachStderr": true,
-            "Tty": false,
-            "OpenStdin": false,
-            "StdinOnce": false,
-            "Env": [
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-            ],
-            "Cmd": [
-                "sh",
-                "-c",
-                "tail /dev/zero"
-            ],
-            "Image": "busybox:1.36",
-            "Volumes": null,
-            "WorkingDir": "",
-            "Entrypoint": null,
-            "Labels": {
-                "com.docker.compose.config-hash": "7ea91e439e9d1e3c239f71f0914be8ea51bbddcd14cbd2b40ebd4682b2befd23",
-                "com.docker.compose.container-number": "1",
-                "com.docker.compose.depends_on": "",
-                "com.docker.compose.image": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
-                "com.docker.compose.oneoff": "False",
-                "com.docker.compose.project": "wwis-demo",
-                "com.docker.compose.project.config_files": "/redacted",
-                "com.docker.compose.project.working_dir": "/redacted",
-                "com.docker.compose.service": "hog",
-                "com.docker.compose.version": "5.8.1"
-            }
-        },
-        "NetworkSettings": {
-            "SandboxID": "",
-            "SandboxKey": "",
-            "Ports": {},
-            "Networks": {
-                "wwis-demo_default": {
-                    "IPAMConfig": null,
-                    "Links": null,
-                    "Aliases": [
-                        "wwis-demo-hog-1",
-                        "hog"
-                    ],
-                    "DriverOpts": null,
-                    "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
-                    "EndpointID": "",
-                    "Gateway": "",
-                    "IPAddress": "",
-                    "MacAddress": "",
-                    "IPPrefixLen": 0,
-                    "IPv6Gateway": "",
-                    "GlobalIPv6Address": "",
-                    "GlobalIPv6PrefixLen": 0,
-                    "DNSNames": [
-                        "wwis-demo-hog-1",
-                        "hog",
-                        "3eee059d6a50"
-                    ]
-                }
-            }
-        },
-        "ImageManifestDescriptor": {
-            "mediaType": "application/vnd.oci.image.manifest.v1+json",
-            "digest": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
-            "size": 610,
-            "annotations": {
-                "com.docker.official-images.bashbrew.arch": "amd64",
-                "org.opencontainers.image.base.name": "scratch",
-                "org.opencontainers.image.created": "2026-03-18T22:39:12Z",
-                "org.opencontainers.image.revision": "c1375496373e76f680b1ef5f713500e98921a45c",
-                "org.opencontainers.image.source": "https://github.com/docker-library/busybox.git",
-                "org.opencontainers.image.url": "https://hub.docker.com/_/busybox",
-                "org.opencontainers.image.version": "1.36.1-glibc"
-            },
-            "platform": {
-                "architecture": "amd64",
-                "os": "linux"
-            }
-        }
-    },
-    {
-        "Id": "0da0191c59a36f163520725dbf839756b2a5fb3df2798b9ec980efa81aa304ad",
-        "Created": "2026-12-12T13:50:17.122979267Z",
-        "Path": "docker-entrypoint.sh",
-        "Args": [
-            "redis-server"
-        ],
-        "State": {
-            "Status": "running",
-            "Running": true,
-            "Paused": false,
-            "Restarting": false,
-            "OOMKilled": false,
-            "Dead": false,
-            "Pid": 95110,
-            "ExitCode": 0,
-            "Error": "",
-            "StartedAt": "2026-12-12T13:50:17.879541467Z",
-            "FinishedAt": "0001-01-01T00:00:00Z",
-            "Health": {
-                "Status": "healthy",
-                "FailingStreak": 0,
-                "Log": [
-                    {
-                        "Start": "2026-12-12T13:51:25.482106039Z",
-                        "End": "2026-12-12T13:51:25.523494021Z",
-                        "ExitCode": 0,
-                        "Output": "PONG\n"
-                    },
-                    {
-                        "Start": "2026-12-12T13:51:27.524192836Z",
-                        "End": "2026-12-12T13:51:27.566076624Z",
-                        "ExitCode": 0,
-                        "Output": "PONG\n"
-                    },
-                    {
-                        "Start": "2026-12-12T13:51:29.566912714Z",
-                        "End": "2026-12-12T13:51:29.607298346Z",
-                        "ExitCode": 0,
-                        "Output": "PONG\n"
-                    },
-                    {
-                        "Start": "2026-12-12T13:51:31.607926278Z",
-                        "End": "2026-12-12T13:51:31.64810782Z",
-                        "ExitCode": 0,
-                        "Output": "PONG\n"
-                    },
-                    {
-                        "Start": "2026-12-12T13:51:33.648665502Z",
-                        "End": "2026-12-12T13:51:33.688691676Z",
-                        "ExitCode": 0,
-                        "Output": "PONG\n"
-                    }
-                ]
-            }
-        },
-        "Image": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
-        "ResolvConfPath": "/var/lib/docker/containers/0da0191c59a36f163520725dbf839756b2a5fb3df2798b9ec980efa81aa304ad/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/0da0191c59a36f163520725dbf839756b2a5fb3df2798b9ec980efa81aa304ad/hostname",
-        "HostsPath": "/var/lib/docker/containers/0da0191c59a36f163520725dbf839756b2a5fb3df2798b9ec980efa81aa304ad/hosts",
-        "LogPath": "",
-        "Name": "/wwis-demo-cache-1",
-        "RestartCount": 0,
-        "Driver": "overlayfs",
-        "Platform": "linux",
-        "MountLabel": "",
-        "ProcessLabel": "",
-        "AppArmorProfile": "",
-        "ExecIDs": [
-            "db31cd7703f95981a6ae1dc5c632aadb43ae522bb13536d570c443a1f8120aae"
-        ],
-        "HostConfig": {
-            "Binds": null,
-            "ContainerIDFile": "",
-            "LogConfig": {
-                "Type": "local",
-                "Config": {}
-            },
-            "NetworkMode": "wwis-demo_default",
-            "PortBindings": {},
-            "RestartPolicy": {
-                "Name": "no",
-                "MaximumRetryCount": 0
-            },
-            "AutoRemove": false,
-            "VolumeDriver": "",
-            "VolumesFrom": null,
-            "ConsoleSize": [
-                0,
-                0
-            ],
-            "CapAdd": null,
-            "CapDrop": null,
-            "CgroupnsMode": "private",
-            "Dns": null,
-            "DnsOptions": null,
-            "DnsSearch": null,
-            "ExtraHosts": [],
-            "GroupAdd": null,
-            "IpcMode": "private",
-            "Cgroup": "",
-            "Links": null,
-            "OomScoreAdj": 0,
-            "PidMode": "",
-            "Privileged": false,
-            "PublishAllPorts": false,
-            "ReadonlyRootfs": false,
-            "SecurityOpt": null,
-            "UTSMode": "",
-            "UsernsMode": "",
-            "ShmSize": 67108864,
-            "Runtime": "runc",
-            "Isolation": "",
-            "CpuShares": 0,
-            "Memory": 0,
-            "NanoCpus": 0,
-            "CgroupParent": "",
-            "BlkioWeight": 0,
-            "BlkioWeightDevice": null,
-            "BlkioDeviceReadBps": null,
-            "BlkioDeviceWriteBps": null,
-            "BlkioDeviceReadIOps": null,
-            "BlkioDeviceWriteIOps": null,
-            "CpuPeriod": 0,
-            "CpuQuota": 0,
-            "CpuRealtimePeriod": 0,
-            "CpuRealtimeRuntime": 0,
-            "CpusetCpus": "",
-            "CpusetMems": "",
-            "Devices": null,
-            "DeviceCgroupRules": null,
-            "DeviceRequests": null,
-            "MemoryReservation": 0,
-            "MemorySwap": 0,
-            "MemorySwappiness": null,
-            "OomKillDisable": null,
-            "PidsLimit": null,
-            "Ulimits": null,
-            "CpuCount": 0,
-            "CpuPercent": 0,
-            "IOMaximumIOps": 0,
-            "IOMaximumBandwidth": 0,
-            "MaskedPaths": [
-                "/proc/acpi",
-                "/proc/asound",
-                "/proc/interrupts",
-                "/proc/kcore",
-                "/proc/keys",
-                "/proc/latency_stats",
-                "/proc/sched_debug",
-                "/proc/scsi",
-                "/proc/timer_list",
-                "/proc/timer_stats",
-                "/sys/devices/virtual/powercap",
-                "/sys/firmware"
-            ],
-            "ReadonlyPaths": [
-                "/proc/bus",
-                "/proc/fs",
-                "/proc/irq",
-                "/proc/sys",
-                "/proc/sysrq-trigger"
-            ]
-        },
-        "Storage": {
-            "RootFS": {
-                "Snapshot": {
-                    "Name": "overlayfs"
-                }
-            }
-        },
-        "Mounts": [
-            {
-                "Type": "volume",
-                "Name": "4196fea84f1d43c77e3479d3eadce7feba4f5776b06cf7c3f2654b70a78a190f",
-                "Source": "/var/lib/docker/volumes/4196fea84f1d43c77e3479d3eadce7feba4f5776b06cf7c3f2654b70a78a190f/_data",
-                "Destination": "/data",
-                "Driver": "local",
-                "Mode": "",
-                "RW": true,
-                "Propagation": ""
-            }
-        ],
-        "Config": {
-            "Hostname": "0da0191c59a3",
-            "Domainname": "",
-            "User": "",
-            "AttachStdin": false,
-            "AttachStdout": true,
-            "AttachStderr": true,
-            "ExposedPorts": {
-                "6379/tcp": {}
-            },
-            "Tty": false,
-            "OpenStdin": false,
-            "StdinOnce": false,
-            "Env": [
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-            ],
-            "Cmd": [
-                "redis-server"
-            ],
-            "Healthcheck": {
-                "Test": [
-                    "CMD",
-                    "redis-cli",
-                    "ping"
-                ],
-                "Interval": 2000000000,
-                "Timeout": 2000000000,
-                "Retries": 5
-            },
-            "Image": "redis:7-alpine",
-            "Volumes": {
-                "/data": {}
-            },
-            "WorkingDir": "/data",
-            "Entrypoint": [
-                "docker-entrypoint.sh"
-            ],
-            "Labels": {
-                "com.docker.compose.config-hash": "c5661d970504efc0cdb5d63532b79eddd0293e6aed264ed4c467704d59696a40",
-                "com.docker.compose.container-number": "1",
-                "com.docker.compose.depends_on": "",
-                "com.docker.compose.image": "sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446",
-                "com.docker.compose.oneoff": "False",
-                "com.docker.compose.project": "wwis-demo",
-                "com.docker.compose.project.config_files": "/redacted",
-                "com.docker.compose.project.working_dir": "/redacted",
-                "com.docker.compose.service": "cache",
-                "com.docker.compose.version": "5.8.1"
-            }
-        },
-        "NetworkSettings": {
-            "SandboxID": "0d5c8db8050bd4c5b786e41b14eba9a18c31dd97879aba4252748a2a3293d655",
-            "SandboxKey": "/var/run/docker/netns/0d5c8db8050b",
-            "Ports": {
-                "6379/tcp": null
-            },
-            "Networks": {
-                "wwis-demo_default": {
-                    "IPAMConfig": null,
-                    "Links": null,
-                    "Aliases": [
-                        "wwis-demo-cache-1",
-                        "cache"
-                    ],
-                    "DriverOpts": null,
-                    "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
-                    "EndpointID": "792a39f5f17a789571456787502b5079174614ec2d3eda6a6eef1aad563ce49e",
-                    "Gateway": "172.18.0.1",
-                    "IPAddress": "172.18.0.3",
-                    "MacAddress": "2e:18:ec:7f:51:00",
-                    "IPPrefixLen": 16,
-                    "IPv6Gateway": "",
-                    "GlobalIPv6Address": "",
-                    "GlobalIPv6PrefixLen": 0,
-                    "DNSNames": [
-                        "wwis-demo-cache-1",
-                        "cache",
-                        "0da0191c59a3"
-                    ]
-                }
-            }
-        },
-        "ImageManifestDescriptor": {
-            "mediaType": "application/vnd.oci.image.manifest.v1+json",
-            "digest": "sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446",
-            "size": 2287,
-            "annotations": {
-                "com.docker.official-images.bashbrew.arch": "amd64",
-                "org.opencontainers.image.base.digest": "sha256:9db2934886712d877c932e07249c75a59e6ca27adfbccc05261987a17bef2d63",
-                "org.opencontainers.image.base.name": "alpine:3.22",
-                "org.opencontainers.image.created": "2026-11-09T20:08:26Z",
-                "org.opencontainers.image.revision": "346d38e447b5f2266de15081b60f952448c93594",
-                "org.opencontainers.image.source": "https://github.com/redis/docker-library-redis.git#346d38e447b5f2266de15081b60f952448c93594:alpine",
-                "org.opencontainers.image.url": "https://hub.docker.com/_/redis",
-                "org.opencontainers.image.version": "7.4.12-alpine"
-            },
-            "platform": {
-                "architecture": "amd64",
-                "os": "linux"
-            }
-        }
-    },
-    {
-        "Id": "984585ee9394a768a4643c2f92620ee71a9d6d4556aa15d3ea8b69a52ac6f216",
-        "Created": "2026-12-12T13:50:17.120478043Z",
+        "Id": "fb9f0676629e04ac7431d4befc8078ab789c588edd3889012aa416a9472d83ed",
+        "Created": "2026-12-12T23:59:26.864148041Z",
         "Path": "sh",
         "Args": [
             "-c",
@@ -1917,13 +1524,13 @@
             "Pid": 0,
             "ExitCode": 1,
             "Error": "",
-            "StartedAt": "2026-12-12T13:50:22.770562033Z",
-            "FinishedAt": "2026-12-12T13:50:22.923484987Z"
+            "StartedAt": "2026-12-12T23:59:31.991535187Z",
+            "FinishedAt": "2026-12-12T23:59:32.174578855Z"
         },
         "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
-        "ResolvConfPath": "/var/lib/docker/containers/984585ee9394a768a4643c2f92620ee71a9d6d4556aa15d3ea8b69a52ac6f216/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/984585ee9394a768a4643c2f92620ee71a9d6d4556aa15d3ea8b69a52ac6f216/hostname",
-        "HostsPath": "/var/lib/docker/containers/984585ee9394a768a4643c2f92620ee71a9d6d4556aa15d3ea8b69a52ac6f216/hosts",
+        "ResolvConfPath": "/var/lib/docker/containers/fb9f0676629e04ac7431d4befc8078ab789c588edd3889012aa416a9472d83ed/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/fb9f0676629e04ac7431d4befc8078ab789c588edd3889012aa416a9472d83ed/hostname",
+        "HostsPath": "/var/lib/docker/containers/fb9f0676629e04ac7431d4befc8078ab789c588edd3889012aa416a9472d83ed/hosts",
         "LogPath": "",
         "Name": "/wwis-demo-worker-1",
         "RestartCount": 5,
@@ -2035,7 +1642,7 @@
         },
         "Mounts": [],
         "Config": {
-            "Hostname": "984585ee9394",
+            "Hostname": "fb9f0676629e",
             "Domainname": "",
             "User": "",
             "AttachStdin": false,
@@ -2083,7 +1690,7 @@
                     ],
                     "DriverOpts": null,
                     "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
                     "EndpointID": "",
                     "Gateway": "",
                     "IPAddress": "",
@@ -2095,7 +1702,7 @@
                     "DNSNames": [
                         "wwis-demo-worker-1",
                         "worker",
-                        "984585ee9394"
+                        "fb9f0676629e"
                     ]
                 }
             }
@@ -2120,8 +1727,228 @@
         }
     },
     {
-        "Id": "76979aed077a97347558911dc453d254bda0f50ed4a76c581660f30587759994",
-        "Created": "2026-12-12T13:50:17.120015761Z",
+        "Id": "eab4482b9fd7a004c379cf2f4a52ae7fdc3a2f153bca266a2ea91712cd20a665",
+        "Created": "2026-12-12T23:59:26.854447507Z",
+        "Path": "sh",
+        "Args": [
+            "-c",
+            "echo 'migration failed: table users already exists' >&2; exit 2"
+        ],
+        "State": {
+            "Status": "exited",
+            "Running": false,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 0,
+            "ExitCode": 2,
+            "Error": "",
+            "StartedAt": "2026-12-12T23:59:28.542891318Z",
+            "FinishedAt": "2026-12-12T23:59:28.829685712Z"
+        },
+        "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+        "ResolvConfPath": "/var/lib/docker/containers/eab4482b9fd7a004c379cf2f4a52ae7fdc3a2f153bca266a2ea91712cd20a665/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/eab4482b9fd7a004c379cf2f4a52ae7fdc3a2f153bca266a2ea91712cd20a665/hostname",
+        "HostsPath": "/var/lib/docker/containers/eab4482b9fd7a004c379cf2f4a52ae7fdc3a2f153bca266a2ea91712cd20a665/hosts",
+        "LogPath": "",
+        "Name": "/wwis-demo-oneshot-1",
+        "RestartCount": 0,
+        "Driver": "overlayfs",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": null,
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "local",
+                "Config": {}
+            },
+            "NetworkMode": "wwis-demo_default",
+            "PortBindings": {},
+            "RestartPolicy": {
+                "Name": "no",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "ConsoleSize": [
+                0,
+                0
+            ],
+            "CapAdd": null,
+            "CapDrop": null,
+            "CgroupnsMode": "private",
+            "Dns": null,
+            "DnsOptions": null,
+            "DnsSearch": null,
+            "ExtraHosts": [],
+            "GroupAdd": null,
+            "IpcMode": "private",
+            "Cgroup": "",
+            "Links": null,
+            "OomScoreAdj": 0,
+            "PidMode": "",
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "SecurityOpt": null,
+            "UTSMode": "",
+            "UsernsMode": "",
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Isolation": "",
+            "CpuShares": 0,
+            "Memory": 0,
+            "NanoCpus": 0,
+            "CgroupParent": "",
+            "BlkioWeight": 0,
+            "BlkioWeightDevice": null,
+            "BlkioDeviceReadBps": null,
+            "BlkioDeviceWriteBps": null,
+            "BlkioDeviceReadIOps": null,
+            "BlkioDeviceWriteIOps": null,
+            "CpuPeriod": 0,
+            "CpuQuota": 0,
+            "CpuRealtimePeriod": 0,
+            "CpuRealtimeRuntime": 0,
+            "CpusetCpus": "",
+            "CpusetMems": "",
+            "Devices": null,
+            "DeviceCgroupRules": null,
+            "DeviceRequests": null,
+            "MemoryReservation": 0,
+            "MemorySwap": 0,
+            "MemorySwappiness": null,
+            "OomKillDisable": null,
+            "PidsLimit": null,
+            "Ulimits": null,
+            "CpuCount": 0,
+            "CpuPercent": 0,
+            "IOMaximumIOps": 0,
+            "IOMaximumBandwidth": 0,
+            "MaskedPaths": [
+                "/proc/acpi",
+                "/proc/asound",
+                "/proc/interrupts",
+                "/proc/kcore",
+                "/proc/keys",
+                "/proc/latency_stats",
+                "/proc/sched_debug",
+                "/proc/scsi",
+                "/proc/timer_list",
+                "/proc/timer_stats",
+                "/sys/devices/virtual/powercap",
+                "/sys/firmware"
+            ],
+            "ReadonlyPaths": [
+                "/proc/bus",
+                "/proc/fs",
+                "/proc/irq",
+                "/proc/sys",
+                "/proc/sysrq-trigger"
+            ]
+        },
+        "Storage": {
+            "RootFS": {
+                "Snapshot": {
+                    "Name": "overlayfs"
+                }
+            }
+        },
+        "Mounts": [],
+        "Config": {
+            "Hostname": "eab4482b9fd7",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "Cmd": [
+                "sh",
+                "-c",
+                "echo 'migration failed: table users already exists' >&2; exit 2"
+            ],
+            "Image": "busybox:1.36",
+            "Volumes": null,
+            "WorkingDir": "",
+            "Entrypoint": null,
+            "Labels": {
+                "com.docker.compose.config-hash": "b3b467d6aa8a59fa216967f456db92b1e68066701196e7fc429aefc109be00bf",
+                "com.docker.compose.container-number": "1",
+                "com.docker.compose.depends_on": "",
+                "com.docker.compose.image": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
+                "com.docker.compose.oneoff": "False",
+                "com.docker.compose.project": "wwis-demo",
+                "com.docker.compose.project.config_files": "/redacted",
+                "com.docker.compose.project.working_dir": "/redacted",
+                "com.docker.compose.service": "oneshot",
+                "com.docker.compose.version": "5.8.1"
+            }
+        },
+        "NetworkSettings": {
+            "SandboxID": "",
+            "SandboxKey": "",
+            "Ports": {},
+            "Networks": {
+                "wwis-demo_default": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": [
+                        "wwis-demo-oneshot-1",
+                        "oneshot"
+                    ],
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
+                    "EndpointID": "",
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "MacAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": [
+                        "wwis-demo-oneshot-1",
+                        "oneshot",
+                        "eab4482b9fd7"
+                    ]
+                }
+            }
+        },
+        "ImageManifestDescriptor": {
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
+            "size": 610,
+            "annotations": {
+                "com.docker.official-images.bashbrew.arch": "amd64",
+                "org.opencontainers.image.base.name": "scratch",
+                "org.opencontainers.image.created": "2026-03-18T22:39:12Z",
+                "org.opencontainers.image.revision": "c1375496373e76f680b1ef5f713500e98921a45c",
+                "org.opencontainers.image.source": "https://github.com/docker-library/busybox.git",
+                "org.opencontainers.image.url": "https://hub.docker.com/_/busybox",
+                "org.opencontainers.image.version": "1.36.1-glibc"
+            },
+            "platform": {
+                "architecture": "amd64",
+                "os": "linux"
+            }
+        }
+    },
+    {
+        "Id": "6646bf4ac29b4e7a7550afecc90895abe9562591ace75183b367b4bad779dfd2",
+        "Created": "2026-12-12T23:59:26.853687711Z",
         "Path": "sh",
         "Args": [
             "-c",
@@ -2134,42 +1961,42 @@
             "Restarting": false,
             "OOMKilled": false,
             "Dead": false,
-            "Pid": 95436,
+            "Pid": 62767,
             "ExitCode": 0,
             "Error": "",
-            "StartedAt": "2026-12-12T13:50:18.896612238Z",
+            "StartedAt": "2026-12-12T23:59:29.207171536Z",
             "FinishedAt": "0001-01-01T00:00:00Z",
             "Health": {
                 "Status": "healthy",
                 "FailingStreak": 0,
                 "Log": [
                     {
-                        "Start": "2026-12-12T13:51:14.481121788Z",
-                        "End": "2026-12-12T13:51:14.522788469Z",
+                        "Start": "2026-12-13T00:00:24.982328789Z",
+                        "End": "2026-12-13T00:00:25.029328957Z",
                         "ExitCode": 0,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:19.52352988Z",
-                        "End": "2026-12-12T13:51:19.562082935Z",
+                        "Start": "2026-12-13T00:00:30.029774274Z",
+                        "End": "2026-12-13T00:00:30.077230757Z",
                         "ExitCode": 0,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:24.563457447Z",
-                        "End": "2026-12-12T13:51:24.603557046Z",
+                        "Start": "2026-12-13T00:00:35.078362577Z",
+                        "End": "2026-12-13T00:00:35.129561716Z",
                         "ExitCode": 0,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:29.604945698Z",
-                        "End": "2026-12-12T13:51:29.645820596Z",
+                        "Start": "2026-12-13T00:00:40.130349308Z",
+                        "End": "2026-12-13T00:00:40.181382434Z",
                         "ExitCode": 0,
                         "Output": ""
                     },
                     {
-                        "Start": "2026-12-12T13:51:34.647231578Z",
-                        "End": "2026-12-12T13:51:34.686156464Z",
+                        "Start": "2026-12-13T00:00:45.182569763Z",
+                        "End": "2026-12-13T00:00:45.231839675Z",
                         "ExitCode": 0,
                         "Output": ""
                     }
@@ -2177,9 +2004,9 @@
             }
         },
         "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
-        "ResolvConfPath": "/var/lib/docker/containers/76979aed077a97347558911dc453d254bda0f50ed4a76c581660f30587759994/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/76979aed077a97347558911dc453d254bda0f50ed4a76c581660f30587759994/hostname",
-        "HostsPath": "/var/lib/docker/containers/76979aed077a97347558911dc453d254bda0f50ed4a76c581660f30587759994/hosts",
+        "ResolvConfPath": "/var/lib/docker/containers/6646bf4ac29b4e7a7550afecc90895abe9562591ace75183b367b4bad779dfd2/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/6646bf4ac29b4e7a7550afecc90895abe9562591ace75183b367b4bad779dfd2/hostname",
+        "HostsPath": "/var/lib/docker/containers/6646bf4ac29b4e7a7550afecc90895abe9562591ace75183b367b4bad779dfd2/hosts",
         "LogPath": "",
         "Name": "/wwis-demo-docs-1",
         "RestartCount": 0,
@@ -2291,7 +2118,7 @@
         },
         "Mounts": [],
         "Config": {
-            "Hostname": "76979aed077a",
+            "Hostname": "6646bf4ac29b",
             "Domainname": "",
             "User": "",
             "AttachStdin": false,
@@ -2338,8 +2165,8 @@
             }
         },
         "NetworkSettings": {
-            "SandboxID": "084d08ab9d68c25eba5e5fc94f3424cd3c60dd3eabffc7386f5c24e9d517bee4",
-            "SandboxKey": "/var/run/docker/netns/084d08ab9d68",
+            "SandboxID": "a6adef4bb9bb6e754035f465a0738e3f558c42e0069f6c53b7205ec4e5224b41",
+            "SandboxKey": "/var/run/docker/netns/a6adef4bb9bb",
             "Ports": {},
             "Networks": {
                 "wwis-demo_default": {
@@ -2351,11 +2178,11 @@
                     ],
                     "DriverOpts": null,
                     "GwPriority": 0,
-                    "NetworkID": "0a4c7cdbd6fe6db8a56ce46347b44649a49c4d009e6e8d7392f20aa72fd221c2",
-                    "EndpointID": "c27d6a5665f2ab895a19945f18a17db85ac32f2a9f2dd4fef31e3b58d3b6d486",
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
+                    "EndpointID": "aaf55012aec0a6baff295a426ae494817a2b346f9d58dafb870200ae8ce8634e",
                     "Gateway": "172.18.0.1",
-                    "IPAddress": "172.18.0.5",
-                    "MacAddress": "12:1e:3e:0e:39:2f",
+                    "IPAddress": "172.18.0.6",
+                    "MacAddress": "fa:31:d4:c1:31:40",
                     "IPPrefixLen": 16,
                     "IPv6Gateway": "",
                     "GlobalIPv6Address": "",
@@ -2363,7 +2190,7 @@
                     "DNSNames": [
                         "wwis-demo-docs-1",
                         "docs",
-                        "76979aed077a"
+                        "6646bf4ac29b"
                     ]
                 }
             }
@@ -2388,8 +2215,228 @@
         }
     },
     {
-        "Id": "2511ac9d2f57e0fd2d135e0bf7cd3cb047e66d2713f1106fc4da2cc0d5ad2af1",
-        "Created": "2026-12-12T13:50:16.558726007Z",
+        "Id": "08b2ee09e19fa094f73d1c3bbef7fa9d52c7dfaff8b79c9b71d65398b6bdf669",
+        "Created": "2026-12-12T23:59:26.853667694Z",
+        "Path": "sh",
+        "Args": [
+            "-c",
+            "tail /dev/zero"
+        ],
+        "State": {
+            "Status": "exited",
+            "Running": false,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": true,
+            "Dead": false,
+            "Pid": 0,
+            "ExitCode": 137,
+            "Error": "",
+            "StartedAt": "2026-12-12T23:59:28.286363756Z",
+            "FinishedAt": "2026-12-12T23:59:28.55951614Z"
+        },
+        "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+        "ResolvConfPath": "/var/lib/docker/containers/08b2ee09e19fa094f73d1c3bbef7fa9d52c7dfaff8b79c9b71d65398b6bdf669/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/08b2ee09e19fa094f73d1c3bbef7fa9d52c7dfaff8b79c9b71d65398b6bdf669/hostname",
+        "HostsPath": "/var/lib/docker/containers/08b2ee09e19fa094f73d1c3bbef7fa9d52c7dfaff8b79c9b71d65398b6bdf669/hosts",
+        "LogPath": "",
+        "Name": "/wwis-demo-hog-1",
+        "RestartCount": 0,
+        "Driver": "overlayfs",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": null,
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "local",
+                "Config": {}
+            },
+            "NetworkMode": "wwis-demo_default",
+            "PortBindings": {},
+            "RestartPolicy": {
+                "Name": "no",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "ConsoleSize": [
+                0,
+                0
+            ],
+            "CapAdd": null,
+            "CapDrop": null,
+            "CgroupnsMode": "private",
+            "Dns": null,
+            "DnsOptions": null,
+            "DnsSearch": null,
+            "ExtraHosts": [],
+            "GroupAdd": null,
+            "IpcMode": "private",
+            "Cgroup": "",
+            "Links": null,
+            "OomScoreAdj": 0,
+            "PidMode": "",
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "SecurityOpt": null,
+            "UTSMode": "",
+            "UsernsMode": "",
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Isolation": "",
+            "CpuShares": 0,
+            "Memory": 16777216,
+            "NanoCpus": 0,
+            "CgroupParent": "",
+            "BlkioWeight": 0,
+            "BlkioWeightDevice": null,
+            "BlkioDeviceReadBps": null,
+            "BlkioDeviceWriteBps": null,
+            "BlkioDeviceReadIOps": null,
+            "BlkioDeviceWriteIOps": null,
+            "CpuPeriod": 0,
+            "CpuQuota": 0,
+            "CpuRealtimePeriod": 0,
+            "CpuRealtimeRuntime": 0,
+            "CpusetCpus": "",
+            "CpusetMems": "",
+            "Devices": null,
+            "DeviceCgroupRules": null,
+            "DeviceRequests": null,
+            "MemoryReservation": 0,
+            "MemorySwap": 16777216,
+            "MemorySwappiness": null,
+            "OomKillDisable": null,
+            "PidsLimit": null,
+            "Ulimits": null,
+            "CpuCount": 0,
+            "CpuPercent": 0,
+            "IOMaximumIOps": 0,
+            "IOMaximumBandwidth": 0,
+            "MaskedPaths": [
+                "/proc/acpi",
+                "/proc/asound",
+                "/proc/interrupts",
+                "/proc/kcore",
+                "/proc/keys",
+                "/proc/latency_stats",
+                "/proc/sched_debug",
+                "/proc/scsi",
+                "/proc/timer_list",
+                "/proc/timer_stats",
+                "/sys/devices/virtual/powercap",
+                "/sys/firmware"
+            ],
+            "ReadonlyPaths": [
+                "/proc/bus",
+                "/proc/fs",
+                "/proc/irq",
+                "/proc/sys",
+                "/proc/sysrq-trigger"
+            ]
+        },
+        "Storage": {
+            "RootFS": {
+                "Snapshot": {
+                    "Name": "overlayfs"
+                }
+            }
+        },
+        "Mounts": [],
+        "Config": {
+            "Hostname": "08b2ee09e19f",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "Cmd": [
+                "sh",
+                "-c",
+                "tail /dev/zero"
+            ],
+            "Image": "busybox:1.36",
+            "Volumes": null,
+            "WorkingDir": "",
+            "Entrypoint": null,
+            "Labels": {
+                "com.docker.compose.config-hash": "7ea91e439e9d1e3c239f71f0914be8ea51bbddcd14cbd2b40ebd4682b2befd23",
+                "com.docker.compose.container-number": "1",
+                "com.docker.compose.depends_on": "",
+                "com.docker.compose.image": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
+                "com.docker.compose.oneoff": "False",
+                "com.docker.compose.project": "wwis-demo",
+                "com.docker.compose.project.config_files": "/redacted",
+                "com.docker.compose.project.working_dir": "/redacted",
+                "com.docker.compose.service": "hog",
+                "com.docker.compose.version": "5.8.1"
+            }
+        },
+        "NetworkSettings": {
+            "SandboxID": "",
+            "SandboxKey": "",
+            "Ports": {},
+            "Networks": {
+                "wwis-demo_default": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": [
+                        "wwis-demo-hog-1",
+                        "hog"
+                    ],
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "b87578637ddd1448649f169b9ab6a97ebf1062bbbdfd6c9512235034264fdf96",
+                    "EndpointID": "",
+                    "Gateway": "",
+                    "IPAddress": "",
+                    "MacAddress": "",
+                    "IPPrefixLen": 0,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": [
+                        "wwis-demo-hog-1",
+                        "hog",
+                        "08b2ee09e19f"
+                    ]
+                }
+            }
+        },
+        "ImageManifestDescriptor": {
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": "sha256:b7f3d86d6e84fc17718c48bcde1450807faa2d56704205c697b4bd5df7b9e29f",
+            "size": 610,
+            "annotations": {
+                "com.docker.official-images.bashbrew.arch": "amd64",
+                "org.opencontainers.image.base.name": "scratch",
+                "org.opencontainers.image.created": "2026-03-18T22:39:12Z",
+                "org.opencontainers.image.revision": "c1375496373e76f680b1ef5f713500e98921a45c",
+                "org.opencontainers.image.source": "https://github.com/docker-library/busybox.git",
+                "org.opencontainers.image.url": "https://hub.docker.com/_/busybox",
+                "org.opencontainers.image.version": "1.36.1-glibc"
+            },
+            "platform": {
+                "architecture": "amd64",
+                "os": "linux"
+            }
+        }
+    },
+    {
+        "Id": "6622845b4e36d287b68d285e5e8433c95447d8d3211f47c99b38b26be810523d",
+        "Created": "2026-12-12T23:59:26.156127509Z",
         "Path": "sleep",
         "Args": [
             "600"
@@ -2401,16 +2448,16 @@
             "Restarting": false,
             "OOMKilled": false,
             "Dead": false,
-            "Pid": 94982,
+            "Pid": 62032,
             "ExitCode": 0,
             "Error": "",
-            "StartedAt": "2026-12-12T13:50:16.673730375Z",
+            "StartedAt": "2026-12-12T23:59:26.27332531Z",
             "FinishedAt": "0001-01-01T00:00:00Z"
         },
         "Image": "sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
-        "ResolvConfPath": "/var/lib/docker/containers/2511ac9d2f57e0fd2d135e0bf7cd3cb047e66d2713f1106fc4da2cc0d5ad2af1/resolv.conf",
-        "HostnamePath": "/var/lib/docker/containers/2511ac9d2f57e0fd2d135e0bf7cd3cb047e66d2713f1106fc4da2cc0d5ad2af1/hostname",
-        "HostsPath": "/var/lib/docker/containers/2511ac9d2f57e0fd2d135e0bf7cd3cb047e66d2713f1106fc4da2cc0d5ad2af1/hosts",
+        "ResolvConfPath": "/var/lib/docker/containers/6622845b4e36d287b68d285e5e8433c95447d8d3211f47c99b38b26be810523d/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/6622845b4e36d287b68d285e5e8433c95447d8d3211f47c99b38b26be810523d/hostname",
+        "HostsPath": "/var/lib/docker/containers/6622845b4e36d287b68d285e5e8433c95447d8d3211f47c99b38b26be810523d/hosts",
         "LogPath": "",
         "Name": "/wwis-plain",
         "RestartCount": 0,
@@ -2522,7 +2569,7 @@
         },
         "Mounts": [],
         "Config": {
-            "Hostname": "2511ac9d2f57",
+            "Hostname": "6622845b4e36",
             "Domainname": "",
             "User": "",
             "AttachStdin": false,
@@ -2545,8 +2592,8 @@
             "Labels": {}
         },
         "NetworkSettings": {
-            "SandboxID": "0455cb5e146bc342fac33e1de003bf2dd1ac55089aa3fa0317766945122c2e06",
-            "SandboxKey": "/var/run/docker/netns/0455cb5e146b",
+            "SandboxID": "7699a937c320e43ba6017f8116bdb05e4799832a917c18075f4900d356fe208a",
+            "SandboxKey": "/var/run/docker/netns/7699a937c320",
             "Ports": {},
             "Networks": {
                 "bridge": {
@@ -2556,10 +2603,10 @@
                     "DriverOpts": null,
                     "GwPriority": 0,
                     "NetworkID": "ccedc1a544acae5984463d841fb5833538e397e977836330a23910a3acab4b80",
-                    "EndpointID": "ca5e14f31a0064e1f5fab7f6fa787e933194864e66792321e7b3a04d95df65ca",
+                    "EndpointID": "fedf1b2832fe3e22301d262366c9e5d5feeadb2d42e63c337fdb9dffc50c6729",
                     "Gateway": "172.17.0.1",
                     "IPAddress": "172.17.0.2",
-                    "MacAddress": "a6:f8:a2:a7:7b:8f",
+                    "MacAddress": "d2:2d:cc:bd:24:11",
                     "IPPrefixLen": 16,
                     "IPv6Gateway": "",
                     "GlobalIPv6Address": "",
