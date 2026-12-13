@@ -51,7 +51,7 @@ Acceptance criteria use Given / When / Then. "The demo stack" is the Compose pro
 
 ### 4.1 Projects (FR-P)
 
-- **FR-P1 — List projects.** List every Compose project that has at least one container, running or stopped, grouped by the label `com.docker.compose.project`. Each entry shows the project name, number of services and overall status (the worst status of its services, ordered: error > blocked > starting > ok).
+- **FR-P1 — List projects.** List every Compose project that has at least one container, running or stopped, grouped by the label `com.docker.compose.project`. Each entry shows the project name, number of services and overall status (the worst status of its services, ordered: error > blocked > starting > ok). A service is `error` when one of its containers has a finding of severity `error`, else `blocked` when one has a finding of severity `blocked`, else `starting` when one of its containers is `created` (never started), running with health `starting`, or restarting, else `ok`. Findings of severity `warning` or `info`, and resolved findings (FR-D11), don't change the status.
   - *Given* the demo stack exists, *when* the extension opens, *then* `wwis-demo` is listed with 9 services and status "error".
 - **FR-P2 — Ignore non-project containers.** Containers without `com.docker.compose.project`, and one-off containers (`com.docker.compose.oneoff=True`, created by `docker compose run`), are not listed.
 - **FR-P3 — Remember the selection.** The last selected project is restored on the next visit when it still exists. Stored in `localStorage` inside try/catch; failure to store is silent.
@@ -223,6 +223,18 @@ export interface ContainerInfo {      // from `docker inspect`
   dependsOn: Dependency[];
 }
 
+export type ProjectStatus = 'error' | 'blocked' | 'starting' | 'ok';   // FR-P1
+
+export interface Service {            // one Compose service of a project
+  name: string;                       // com.docker.compose.service
+  containers: ContainerInfo[];        // ordered by number (FR-T1)
+}
+
+export interface Project {            // one Compose project, without one-off containers
+  name: string;                       // com.docker.compose.project
+  services: Service[];                // ordered by name
+}
+
 export interface PhaseSpan { phase: Phase; fromMs: number; toMs?: number; exitCode?: number; approximate?: boolean; }
 
 export interface ContainerTimeline {
@@ -254,6 +266,19 @@ export interface StatsSample {
 - `project` and `service` come from the labels `com.docker.compose.project` and `com.docker.compose.service`. `timeMs` is `timeNano` in whole milliseconds, rounded down. `exitCode` is `Actor.Attributes.exitCode` as a number, on `die` only; it is left out when the attribute isn't a whole number.
 - Every other line gives `null`. Only bad lines count as skipped (NFR-7): a line that isn't a JSON object with a string `Type`, a string `Action`, an `Actor` with a string `ID` and an object `Attributes`, and a numeric `timeNano`. Blank lines, events of other types, other actions (`exec_create: …`, `exec_start: …`, `exec_die`, `health_status` with another status, `pause`, …) and containers without both Compose labels are dropped without being counted.
 - Events of one-off containers are kept: they are dropped where a project's containers are known (FR-P2).
+
+**Inspect items** (`domain/projects.ts`). `toContainerInfo` reads one item of `docker inspect` output and returns a `ContainerInfo`, or `null` for an item that isn't an object with a string `Id`, a `Created` time and both labels `com.docker.compose.project` and `com.docker.compose.service` (the plain container gives `null`).
+- `name` is `Name` without its leading `/`. `number` is the label `com.docker.compose.container-number`; one-off containers have none and get 0. `oneOff` is true when the label `com.docker.compose.oneoff` is `True`.
+- Times are in whole milliseconds, rounded down: `createdMs` from `Created`, `startedMs` from `State.StartedAt`, `finishedMs` from `State.FinishedAt`. Docker gives the zero time `0001-01-01T00:00:00Z` to a container that never started or never stopped; the field is then left out.
+- `status`, `exitCode`, `oomKilled` and `restarting` are `State.Status`, `State.ExitCode`, `State.OOMKilled` and `State.Restarting` as Docker reports them, so a container that never started has exit code 0, or 128 when it lost its port (A7). `error` is `State.Error`, left out when empty. `restartCount` is `RestartCount`.
+- When `Config.Healthcheck.Test` is a non-empty array other than `["NONE"]` (a healthcheck turned off with `disable: true`), `hasHealthcheck` is true and `healthcheckTest` is that array as is, `CMD` or `CMD-SHELL` included. `health` is read from `State.Health`: `Status`, `FailingStreak`, and the `Output` (as is) and `ExitCode` of the last entry of `Log` (Docker keeps the last five checks, oldest first), left out while `Log` is empty.
+- `memoryLimitBytes` is `HostConfig.Memory`.
+- `ports` are the published ports: the bindings in `NetworkSettings.Ports` while the container has any, otherwise the ones it asks for in `HostConfig.PortBindings`, so `web`, which lost its port, still shows 18080 (A7). A port bound on both IPv4 and IPv6 is listed once. A port that is exposed but not published (`"6379/tcp": null`), or whose host port isn't a whole number (a random host port not bound yet), is left out.
+- `networks` are the names in `NetworkSettings.Networks`.
+- `dependsOn` is the label `com.docker.compose.depends_on`, read by `parseDependsOn` (A2).
+- Any other field that is missing or has an unexpected type is left out, or takes its empty value (`""`, `0`, `false`, `[]`) where `ContainerInfo` requires one (NFR-7).
+
+**Projects** (`domain/projects.ts`). `groupProjects` groups containers into projects and services by their labels and leaves out one-off containers (FR-P2), so a project with only one-off containers isn't listed. Projects and services are ordered by name, a service's containers by `number` (FR-T1). `projectStatus(project, findings)` gives the project's status (FR-P1), matching findings to the project's containers by `containerId`.
 
 ## 8. Docker commands
 

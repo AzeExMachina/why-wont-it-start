@@ -39,6 +39,18 @@ export interface ContainerInfo {      // from `docker inspect`
   dependsOn: Dependency[];
 }
 
+export type ProjectStatus = 'error' | 'blocked' | 'starting' | 'ok';   // FR-P1
+
+export interface Service {            // one Compose service of a project
+  name: string;                       // com.docker.compose.service
+  containers: ContainerInfo[];        // ordered by number (FR-T1)
+}
+
+export interface Project {            // one Compose project, without one-off containers
+  name: string;                       // com.docker.compose.project
+  services: Service[];                // ordered by name
+}
+
 export interface PhaseSpan { phase: Phase; fromMs: number; toMs?: number; exitCode?: number; approximate?: boolean; }
 
 export interface ContainerTimeline {
