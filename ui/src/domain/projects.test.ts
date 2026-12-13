@@ -8,6 +8,7 @@ const PROJECT = 'com.docker.compose.project';
 const SERVICE = 'com.docker.compose.service';
 const NUMBER = 'com.docker.compose.container-number';
 const ONEOFF = 'com.docker.compose.oneoff';
+const DEPENDS_ON = 'com.docker.compose.depends_on';
 
 // Spec §10: the services of demo/compose.yaml, in alphabetical order.
 const DEMO_SERVICES = ['admin', 'api', 'cache', 'db', 'docs', 'hog', 'oneshot', 'web', 'worker'];
@@ -325,6 +326,40 @@ describe('toContainerInfo', () => {
     ];
 
     expect(items.map((item) => toContainerInfo(item))).toEqual(items.map(() => null));
+  });
+
+  it('[FR-D5] toContainerInfo reads dependsOn from the label: api → db, web → admin and cache, the rest none', () => {
+    const dependsOnByService = Object.fromEntries(
+      fixtureContainers()
+        .filter((container) => !container.oneOff)
+        .map((container) => [container.service, container.dependsOn]),
+    );
+
+    expect(dependsOnByService).toEqual({
+      admin: [],
+      api: [{ service: 'db', condition: 'service_healthy', restart: false }],
+      cache: [],
+      db: [],
+      docs: [],
+      hog: [],
+      oneshot: [],
+      web: [
+        { service: 'admin', condition: 'service_healthy', restart: false },
+        { service: 'cache', condition: 'service_started', restart: false },
+      ],
+      worker: [],
+    });
+  });
+
+  it('[NFR-7] toContainerInfo sets skippedDependencies only when an entry of the label was skipped', () => {
+    // Every depends_on label in the fixtures can be read.
+    expect(fixtureContainers().filter((container) => 'skippedDependencies' in container)).toEqual([]);
+
+    const unknownCondition = containerInfo('wwis-demo-api-1', (item) => {
+      item.Config.Labels[DEPENDS_ON] = 'db:service_ready:false,cache:service_started:false';
+    });
+    expect(unknownCondition.dependsOn).toEqual([{ service: 'cache', condition: 'service_started', restart: false }]);
+    expect(unknownCondition.skippedDependencies).toBe(1);
   });
 });
 
