@@ -12,7 +12,7 @@ export default function App() {
           Why won't it start?
         </Typography>
         <Typography variant="body1" color="text.secondary">
-          See how your Compose stack came up, and why parts of it didn't.
+          See how your compose stack came up, and why parts of it didn't.
         </Typography>
       </Box>
     </DockerMuiV6ThemeProvider>
