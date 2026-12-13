@@ -87,7 +87,7 @@ Each finding has: rule ID, severity (`error`, `blocked`, `warning`, `info`), ser
 | **FR-D7** Exited with error | "`oneshot` exited with code 2" | last exit code ≠ 0, not restarting, not already covered by FR-D1, FR-D3 or FR-D4. Docker also sets an exit code on a container that failed to start: 128 after a port conflict (§13 A7), 127 when the command doesn't exist | error | exit code + meaning, `State.Error` if set, last 20 log lines | "Read the error in the logs." |
 | **FR-D8** Slow start | "`docs` took 40 s to become healthy" | time from start to first `healthy` > 30 s (constant `SLOW_START_MS = 30000`) | warning | duration | "Expected for heavy services; otherwise check start-up work." |
 
-- **FR-D9 — Exit codes in words.** Exit codes are explained: 0 success · 1 application error · 2 misuse / usage error · 125 Docker couldn't run the container · 126 command can't be executed (permissions) · 127 command not found · 128+n killed by signal n, with names for 130 (SIGINT, Ctrl+C), 134 (SIGABRT), 137 (SIGKILL: out of memory, `docker kill`, or stop timeout), 139 (SIGSEGV, crash), 143 (SIGTERM, normal stop). Any other code: "exited with code N".
+- **FR-D9 — Exit codes in words.** Exit codes are explained: 0 success · 1 application error · 2 misuse / usage error · 125 Docker couldn't run the container · 126 command can't be executed (permissions) · 127 command not found · 128+n, for n from 1 to 64, killed by signal n, with names for 130 (SIGINT, Ctrl+C), 134 (SIGABRT), 137 (SIGKILL: out of memory when Docker reports an out-of-memory kill, otherwise `docker kill` or stop timeout), 139 (SIGSEGV, crash), 143 (SIGTERM, normal stop). Any other code, 128 included: "exited with code N". The exact texts are in §7, "Exit codes".
 - **FR-D10 — Order.** Findings are ordered: root causes first (a finding is a root cause when an FR-D5 finding points to its service), then by severity (error, blocked, warning, info), then by time, oldest first.
 - **FR-D11 — Live and resolved.** Findings are recomputed when events arrive. A finding whose trigger no longer holds moves to a collapsed "Resolved" list with the time it resolved.
 - **FR-D12 — Healthy project.** With no findings, show "Everything started" and the time the last service became ready.
@@ -285,6 +285,28 @@ export interface StatsSample {
 - Dependencies are ordered by service name: the order of the entries in the label isn't documented, and findings (FR-D5, FR-D6) and the map (FR-M1, FR-M2) must not depend on it.
 
 **Projects** (`domain/projects.ts`). `groupProjects` groups containers into projects and services by their labels and leaves out one-off containers (FR-P2), so a project with only one-off containers isn't listed. Projects and services are ordered by name, a service's containers by `number` (FR-T1). `projectStatus(project, findings)` gives the project's status (FR-P1), matching findings to the project's containers by `containerId`.
+
+**Exit codes** (`domain/exitCodes.ts`). `explainExitCode(code, { oomKilled })` returns the meaning of an exit code in words (FR-D9). `oomKilled` says whether Docker reported an out-of-memory kill: `State.OOMKilled`, or an `oom` event before the `die` (A9). It changes only the text for 137: without it, nothing points to memory.
+
+| Code | Text |
+|---|---|
+| 0 | `success` |
+| 1 | `application error` |
+| 2 | `misuse / usage error` |
+| 125 | `Docker couldn't run the container` |
+| 126 | `command can't be executed (permissions)` |
+| 127 | `command not found` |
+| 130 | `killed by signal 2 (SIGINT, Ctrl+C)` |
+| 134 | `killed by signal 6 (SIGABRT)` |
+| 137, `oomKilled` | `killed by signal 9 (SIGKILL): out of memory` |
+| 137, not `oomKilled` | `killed by signal 9 (SIGKILL): docker kill or stop timeout` |
+| 139 | `killed by signal 11 (SIGSEGV, crash)` |
+| 143 | `killed by signal 15 (SIGTERM, normal stop)` |
+| any other from 129 to 192 | `killed by signal n`, where n is the code minus 128 |
+| any other | `exited with code N` |
+
+- 128 isn't a signal (n would be 0). Docker sets it on a container it couldn't start, such as `web` after its port conflict (A7), but a process can also exit with 128 (`git` does on a fatal error), so it gets the generic text; `State.Error` says when Docker couldn't start the container (FR-D3, FR-D7).
+- Linux signals go up to 64, so codes from 193 to 255 aren't read as signals: 255 is usually a process that called `exit(-1)`. Negative codes, codes above 255 and codes that aren't whole numbers also get the generic text. `explainExitCode` never throws (NFR-7).
 
 ## 8. Docker commands
 
