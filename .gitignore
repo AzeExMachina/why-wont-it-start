@@ -1,12 +1,39 @@
+# Dependencies
 node_modules/
+
+# Build and test output
 ui/build/
 ui/coverage/
 ui/playwright-report/
 ui/test-results/
+ui/blob-report/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+.eslintcache
+
+# Logs (not "logs/": the container logs recorded as test fixtures live in such folders)
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment
 .env
+.env.local
+.env.*.local
 
 # Personal editor settings
 .vscode/settings.json
+.idea/
+*.suo
+*.sw?
+
+# Operating system files
+.DS_Store
+Thumbs.db
 
 # Private working files: plan, scripts, notes
 .local/
