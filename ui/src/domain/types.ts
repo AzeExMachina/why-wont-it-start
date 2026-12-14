@@ -76,3 +76,25 @@ export interface StatsSample {
   cpuPercent: number; memBytes: number; memLimitBytes: number;
   netRxBytes: number; netTxBytes: number;
 }
+
+export interface MapGroup {           // one network's columns, with its name in a header on top (FR-M1)
+  network?: string;                   // left out for the group of services without a network
+  x: number; y: number; width: number; height: number;
+}
+
+export interface MapNode {            // one service (FR-M1)
+  service: string;
+  network?: string;                   // the network of its group
+  otherNetworks: string[];            // badges, by name
+  x: number; y: number;               // top-left corner, in CSS pixels
+  width: number; height: number;
+}
+
+export interface MapEdge {            // one depends_on (FR-M2)
+  from: string;                       // the service that depends
+  to: string;                         // the service it depends on: the arrow points here
+  condition: DependencyCondition;
+  dashed: boolean;                    // true for service_started
+}
+
+export interface MapLayout { groups: MapGroup[]; nodes: MapNode[]; edges: MapEdge[]; width: number; height: number; }
