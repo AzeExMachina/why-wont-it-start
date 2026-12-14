@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["vite.config.ts", "src/packaging.test.ts", "src/privacy.test.ts", "src/test/fixtures.test.ts"]
+  "include": ["vite.config.ts", "vitest.contract.config.ts", "src/packaging.test.ts", "src/privacy.test.ts", "src/test/fixtures.test.ts"]
 }
