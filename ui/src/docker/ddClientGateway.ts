@@ -18,30 +18,11 @@ import {
   type LiveEventsHandlers,
   type LiveEventsStream,
 } from './gateway';
+import { mergeLogStreams, nonBlankLines } from './output';
 
 /** The part of the Extensions SDK client the gateway uses. */
 export interface DdClient {
   docker: { cli: { exec: v1.Exec } };
-}
-
-const nonBlankLines = (text: string): string[] => text.split('\n').filter((line) => line.trim() !== '');
-
-/** The lines of a command's output, without the line break that ends the last one. */
-const linesOf = (text: string): string[] => (text === '' ? [] : text.replace(/\n$/, '').split('\n'));
-
-/** The time that starts a line of `docker logs --timestamps`: UTC with nine decimals, so the texts compare as the times do. */
-const timeOf = (line: string): string => line.split(' ', 1)[0];
-
-/** The lines of two streams merged in time order, each stream in its order, stdout first when two times are equal (FR-L1). */
-function mergeInTimeOrder(stdout: string[], stderr: string[]): string {
-  const merged: string[] = [];
-  let out = 0;
-  let err = 0;
-  while (out < stdout.length || err < stderr.length) {
-    const stderrFirst = out === stdout.length || (err < stderr.length && timeOf(stderr[err]) < timeOf(stdout[out]));
-    merged.push(stderrFirst ? stderr[err++] : stdout[out++]);
-  }
-  return merged.map((line) => `${line}\n`).join('');
 }
 
 /** What a failure says: its `stderr` (Docker Desktop rejects with the command's result, spec §13 A11), else its message. */
@@ -144,7 +125,7 @@ export class DdClientGateway implements DockerGateway {
 
   async logs(id: string, tail: number): Promise<string> {
     const { stdout, stderr } = await this.run(logsCommand(id, tail));
-    return mergeInTimeOrder(linesOf(stdout), linesOf(stderr));
+    return mergeLogStreams(stdout, stderr);
   }
 
   /** Runs `command` once; a failure rejects with a DockerCommandError (FR-C3). */
