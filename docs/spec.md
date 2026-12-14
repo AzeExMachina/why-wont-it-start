@@ -66,11 +66,11 @@ Acceptance criteria use Given / When / Then. "The demo stack" is the Compose pro
   Each phase has a colour from the theme **and** a text label; status is never shown by colour alone.
 - **FR-T3 — Markers.** Events are marked on the row: start, exit (with code), restart, OOM, health change, stop/kill. Hover or keyboard focus shows the time and details.
 - **FR-T4 — Time axis.** The axis runs from the earliest container creation in the project to now and moves with time. Zoom presets: since project start (default), last 15 min, last 5 min, last 1 min.
-- **FR-T5 — History (backfill).** When a project is selected, past events since its earliest container creation are loaded. Where events are missing (the daemon keeps only recent history), phases are derived from `docker inspect` timestamps (`Created`, `State.StartedAt`, `State.FinishedAt`, `State.Health`) and marked "approximate".
+- **FR-T5 — History (backfill).** When a project is selected, past events since its earliest container creation are loaded. Where events are missing (the daemon keeps only recent history, A4), the phases before the first event are derived from `docker inspect` timestamps (`Created`, `State.StartedAt`, `State.FinishedAt`, `State.Health`) and marked "approximate". The details are in §7, "Backfill".
 - **FR-T6 — Live updates.** New events for the selected project appear within 1 second. Past events and the live stream overlap, and a reconnect resumes from the time of the last event (FR-C1), so the same event can arrive twice and an older event can arrive after a newer one: an event already applied changes nothing, and each event is placed by its time.
 - **FR-T7 — Durations.** Rows show key durations in words: "healthy after 40 s", "ran 3 s before exiting", "waiting for 2 min".
 - **FR-T8 — Table view.** A toggle shows the same data as an accessible table (service, container, current phase, since, restarts, last exit code). Tests use it to read the timeline.
-- **FR-T9 — Restarts.** A restart is any start of a container after its first start. The row shows the restart count.
+- **FR-T9 — Restarts.** A restart is any start of a container after its first start. The row shows the restart count. When the events of earlier starts are lost (A4), the count is at least Docker's `RestartCount`.
 
 ### 4.3 Findings (FR-D)
 
@@ -320,6 +320,18 @@ export interface StatsSample {
 - `restarts` is the number of `start` events after the first one (FR-T9): 5 for `worker`, which started 6 times (A8). `firstStartMs` is the time of the first `start` event and `firstHealthyMs` the time of the first `health` event with status `healthy`; each is left out until there is one.
 
 `formatDuration(ms)` gives a duration in words (FR-T7): whole seconds under a minute (`0 s` to `59 s`), whole minutes under an hour (`1 min` to `59 min`), then hours and minutes (`1 h`, `1 h 5 min`); hours keep counting past a day (`26 h 5 min`). Each unit is rounded down, like times elsewhere in this section: 40.4 s gives `40 s`, 2 min 59 s gives `2 min`. A negative duration, or one that isn't a finite number, gives `0 s`; `formatDuration` never throws (NFR-7).
+
+**Backfill** (`domain/backfill.ts`). `backfillTimeline(container, events)` returns the timeline of `container` (a `ContainerInfo`) built from its events as `buildTimelines` builds it, with spans derived from `docker inspect` placed before the first span the events open, for the history the daemon no longer has (FR-T5, A4). Events of other containers are dropped. Derived spans have `approximate: true`; spans opened by events don't have the field. It is pure and takes the events, not a timeline, so it can be run again whenever the container's events or its inspect data change.
+- **Derived phases.** `created` from `createdMs`; from `startedMs`, the phase a `start` event opens (`starting` or `running`); from `finishedMs`, when it is after `startedMs`, `exited` with `exitCode`, or `oom-killed` with it when `oomKilled`. A container that never started has `created` only.
+- **No events.** The spans are the derived ones, the last one open. A container that still runs (no `finishedMs` after `startedMs`) shows its health status from `startedMs` instead of the `start` phase, when `health.status` is `starting`, `healthy` or `unhealthy`: nothing says when the status changed, so its span starts at the earliest time it can.
+- **With events.** Docker takes an inspect time when a change begins and sends the event when the change is done: in the capture, `Created`, `StartedAt` and `FinishedAt` are 0.08 s to 0.34 s earlier than the matching `create`, `start` and `die` events. So backfill never compares an inspect time with the event of the same change. Instead, the event that opens the first span, at time T, says which changes came before it, and the derived spans of those changes end at T:
+  - `create`: nothing is missing, so no span is derived.
+  - `start`: `created`, from `createdMs` to T.
+  - `health` or `die`: `created`, then the `start` phase from `startedMs` to T, when `startedMs` is before T. A `startedMs` after T is of a later run: the first event belongs to an earlier run, whose start `docker inspect` no longer has, and no span is derived.
+  - `destroy`: all the derived spans, the last one ending at T, when `finishedMs` is before T (or `startedMs` is missing); otherwise none.
+  - Events that open no span (only `oom`, `kill`, `stop` or `restart`) count as no events for the spans.
+- A derived span that would end at or before its start is left out, so missing or out-of-order inspect times never give an empty or negative span (NFR-7).
+- `markers`, `firstStartMs` and `firstHealthyMs` come from the events only. `State.StartedAt` is the latest start, not the first (`worker`), and `State.Health.Log` keeps only the last five checks (`docs` became healthy 15 s before its oldest one), so without the events FR-T7's "healthy after" and FR-D8 aren't known for a container. `restarts` is the larger of the events' count and `restartCount` (FR-T9).
 
 ## 8. Docker commands
 
