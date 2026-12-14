@@ -97,7 +97,7 @@ interface InspectJson {
   Id: string;
   Name: string;
   Created?: string;
-  State: { Status: string; Running: boolean; OOMKilled: boolean; ExitCode: number; FinishedAt: string };
+  State: { Status: string; Running: boolean; OOMKilled: boolean; ExitCode: number; Error: string; FinishedAt: string };
   Config: { Labels: Record<string, string> };
 }
 
@@ -113,6 +113,12 @@ function itemNamed(items: InspectJson[], name: string): InspectJson {
 /** The set with these events added at the end of events.jsonl. */
 function withEventLines(set: FixtureSet, ...lines: string[]): FixtureSet {
   return { ...set, events: `${set.events.trimEnd()}\n${lines.join('\n')}\n` };
+}
+
+/** The set without the events of this container (by name). */
+function withoutEventsOf(set: FixtureSet, container: string): FixtureSet {
+  const kept = eventLines.filter((line) => eventJson(line).Actor.Attributes.name !== container);
+  return { ...set, events: `${kept.join('\n')}\n` };
 }
 
 /** The set with these inspect items, and these ids added to ids.txt. */
@@ -698,6 +704,156 @@ describe('createProjectStore', () => {
 
     // After hog's die event, its details are Docker's again: the kernel killed it (FR-D4).
     expect(containerOf(store.getSnapshot(), 'hog')).toMatchObject({ status: 'exited', oomKilled: true, exitCode: 137 });
+  });
+
+  it("[FR-D11] a container that Docker couldn't start gets its finding within 2 s, though no event comes", async () => {
+    // web loses port 18080 to admin (§10 S7): Docker sends its create event and nothing else (§13 A7).
+    const webActions = eventLines
+      .filter((line) => eventJson(line).Actor.Attributes.name === 'wwis-demo-web-1')
+      .map((line) => eventJson(line).Action);
+    expect(webActions).toEqual(['create']);
+    // Compose starts web once admin is healthy; here the start fails half a second later. The fake gives the details
+    // of the end of the capture, so until then inspect shows web as it was before: created, exit code 0, no error.
+    const failedMs = msOf(lineOf('health_status: healthy', 'wwis-demo-admin-1')) + 500;
+    // Without the one-off container, which the capture script ran 1.6 s after admin turned healthy: its create event
+    // reads the list again, which would inspect web by chance.
+    const set = withoutEventsOf(await loadFixtureSet('wwis-demo'), 'wwis-oneoff');
+    // 1 s into the capture, before the stack's first event: every event comes live.
+    const { store, gateway, now } = await demoStore({ startMs: START_MS + 1000, fixtures: set });
+    const inspectAtEnd = gateway.inspect.bind(gateway);
+    vi.spyOn(gateway, 'inspect').mockImplementation(async (ids) => {
+      const items = (await inspectAtEnd(ids)) as InspectJson[];
+      if (now() >= failedMs) return items;
+      return items.map((item) =>
+        item.Name === '/wwis-demo-web-1' ? { ...item, State: { ...item.State, ExitCode: 0, Error: '' } } : item,
+      );
+    });
+    await store.start();
+    await store.select(PROJECT);
+    const portConflict = (): Finding | undefined =>
+      store.getSnapshot().findings.find(({ ruleId, resolvedMs }) => ruleId === 'FR-D3' && resolvedMs === undefined);
+
+    // Just before the failed start: web is created, and nothing says it can't start.
+    await vi.advanceTimersByTimeAsync(failedMs - 1 - now());
+    expect(containerOf(store.getSnapshot(), 'web')).toMatchObject({ status: 'created', exitCode: 0 });
+    expect(containerOf(store.getSnapshot(), 'web').error).toBeUndefined();
+    expect(portConflict()).toBeUndefined();
+
+    // Within 2 s of it, with no event of web in between, its port conflict is there (FR-D3).
+    await vi.advanceTimersByTimeAsync(failedMs + 2000 - now());
+    expect(containerOf(store.getSnapshot(), 'web')).toMatchObject({ status: 'created', exitCode: 128 });
+    expect(portConflict()).toMatchObject({ service: 'web', title: "web can't use port 18080" });
+  });
+
+  it('[§8] rechecks only the containers that are created, every 2 s, in one inspect; none when no container is created', async () => {
+    // At the end of the capture, api (blocked by db) and web (lost its port) are the project's created containers.
+    const created = [demo('api').id, demo('web').id].sort();
+    expect(demoContainers.filter(({ status }) => status === 'created').map(({ id }) => id).sort()).toEqual(created);
+    const set = withOtherProject(await loadFixtureSet('wwis-demo'));
+    const { store, gateway } = await demoStore({ fixtures: set });
+    await store.start();
+    await store.select(PROJECT);
+    const inspect = vi.spyOn(gateway, 'inspect');
+    const inspected = (): string[][] => inspect.mock.calls.map(([ids]) => [...ids].sort());
+
+    // No event comes after the capture, so every inspect is a recheck: 2 s after the backfill, then every 2 s.
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(inspected()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(inspected()).toEqual([created]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(inspected()).toEqual([created, created]);
+
+    // wwis-other's only container runs: no command.
+    const other = await demoStore({ fixtures: set });
+    await other.store.start();
+    await other.store.select(OTHER);
+    const otherInspect = vi.spyOn(other.gateway, 'inspect');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(otherInspect).not.toHaveBeenCalled();
+  });
+
+  it('[§8] a recheck that gives the same details changes nothing', async () => {
+    const { store, gateway } = await demoStore(); // at the end of the capture
+    await store.start();
+    await store.select(PROJECT);
+    const inspect = vi.spyOn(gateway, 'inspect');
+    const before = store.getSnapshot();
+    const listener = vi.fn();
+    store.subscribe(listener);
+
+    // 6 min of rechecks. Meanwhile worker's exits leave FR-D1's 5-minute window, so rebuilding the findings would
+    // change their evidence: they change only when something does (FR-D11).
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(inspect).toHaveBeenCalledTimes(180);
+    expect(store.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('[§8] a recheck due while an inspect refresh runs is skipped (a 3 s inspect skips a tick)', async () => {
+    // db fails its healthcheck again 1.5 s after the capture, which asks for an inspect of db.
+    const dbUnhealthy = lineOf('health_status: unhealthy', 'wwis-demo-db-1');
+    const again = laterLine(dbUnhealthy, 'health_status: unhealthy', END_MS + 1500 - msOf(dbUnhealthy));
+    const { store, gateway, now } = await demoStore({
+      fixtures: withEventLines(await loadFixtureSet('wwis-demo'), again),
+    });
+    await store.start();
+    await store.select(PROJECT);
+    // From now on, Docker takes 3 s to answer each inspect.
+    const inspectAtEnd = gateway.inspect.bind(gateway);
+    const started: { afterMs: number; ids: string[] }[] = [];
+    let running = 0;
+    let mostRunning = 0;
+    vi.spyOn(gateway, 'inspect').mockImplementation(async (ids) => {
+      started.push({ afterMs: now() - END_MS, ids: [...ids].sort() });
+      running += 1;
+      mostRunning = Math.max(mostRunning, running);
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      running -= 1;
+      return inspectAtEnd(ids);
+    });
+
+    // db's refresh runs from 1.5 s to 4.5 s, so the rechecks due at 2 s and 4 s are skipped. The one at 6 s runs
+    // until 9 s, so the one at 8 s is skipped too.
+    await vi.advanceTimersByTimeAsync(11_000);
+    const created = [demo('api').id, demo('web').id].sort();
+    expect(started).toEqual([
+      { afterMs: msOf(again) - END_MS, ids: [demo('db').id] },
+      { afterMs: 6000, ids: created },
+      { afterMs: 10_000, ids: created },
+    ]);
+    expect(mostRunning).toBe(1);
+  });
+
+  it('[FR-C2] selecting another project and dispose() stop the rechecks', async () => {
+    const set = withOtherProject(await loadFixtureSet('wwis-demo'));
+    const created = [demo('api').id, demo('web').id];
+    const { store, gateway } = await demoStore({ fixtures: set });
+    await store.start();
+    await store.select(PROJECT);
+    const inspect = vi.spyOn(gateway, 'inspect');
+    const rechecked = (): boolean => inspect.mock.calls.some(([ids]) => ids.some((id) => created.includes(id)));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(rechecked()).toBe(true);
+
+    // Another project is selected: wwis-demo's containers aren't inspected any more.
+    await store.select(OTHER);
+    inspect.mockClear();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(rechecked()).toBe(false);
+
+    // Disposed: no command at all.
+    const disposed = await demoStore({ fixtures: set });
+    await disposed.store.start();
+    await disposed.store.select(PROJECT);
+    const disposedInspect = vi.spyOn(disposed.gateway, 'inspect');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(disposedInspect).toHaveBeenCalled();
+    disposed.store.dispose();
+    stores.delete(disposed.store);
+    disposedInspect.mockClear();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(disposedInspect).not.toHaveBeenCalled();
   });
 
   it('[§8] dispose() closes the streams and stops every update', async () => {
