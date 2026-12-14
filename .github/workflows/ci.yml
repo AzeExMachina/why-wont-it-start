@@ -16,7 +16,7 @@ concurrency:
 
 # The branch rules on main require the checks named after these job ids
 # (`checks`, `image`): renaming a job leaves its required check waiting forever.
-# Later steps add a `contract` job (2.4) and an `e2e` job (4.1).
+# A later step adds an `e2e` job (4.1).
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -48,3 +48,25 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build .
+
+  # Contract tests against Docker Engine (docs/testing.md, ADR-0012): the suite
+  # brings up the demo stack itself, so nothing starts it here.
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      # The suite skips itself when Docker can't be reached; here that fails the job.
+      - run: docker info
+      - run: npm run test:contract
