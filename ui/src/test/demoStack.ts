@@ -78,6 +78,23 @@ export function ruleContext(
   };
 }
 
+/**
+ * The context with another of the project's containers in place of the one with the same id, and that container's
+ * timeline built from `events` (all its events in the capture unless given): for the rules that read other containers.
+ */
+export function withOtherContainer(
+  ctx: RuleContext,
+  container: ContainerInfo,
+  { events = eventsOf(container) }: { events?: DockerEvent[] } = {},
+): RuleContext {
+  const timeline = backfillTimeline(container, events);
+  return {
+    ...ctx,
+    project: withContainer(ctx.project, container),
+    timelines: ctx.timelines.map((candidate) => (candidate.containerId === container.id ? timeline : candidate)),
+  };
+}
+
 /** One line of `docker events --format {{json .}}` (spec §13 A9): the fields hand-written events change. */
 interface EventJson {
   Action: string;
