@@ -1,0 +1,442 @@
+// The project store (spec §8, "Project store"): runs the commands of §8 through a DockerGateway, reads what they give
+// with the domain, and keeps it in one snapshot that React reads with useSyncExternalStore (ADR-0005).
+import { DockerCommandError, type DockerGateway, type LiveEventsHandlers, type LiveEventsStream } from '../docker/gateway';
+import { backfillTimeline } from '../domain/backfill';
+import { parseEventLines } from '../domain/events';
+import { diffFindings, runRules, sortFindings } from '../domain/findings/engine';
+import { groupProjects, projectStatus, toContainerInfo } from '../domain/projects';
+import type {
+  ContainerInfo,
+  ContainerTimeline,
+  DockerEvent,
+  EventKind,
+  Finding,
+  Project,
+  ProjectStatus,
+} from '../domain/types';
+
+/** Where the selected project is saved (FR-P3). */
+export const SELECTED_PROJECT_KEY = 'wwis.selectedProject';
+/** The delay before a stream that ended opens again: 1 s, doubled after each failed attempt, at most 30 s (FR-C1). */
+export const RECONNECT_MIN_MS = 1000;
+export const RECONNECT_MAX_MS = 30000;
+/** A reopened stream that sends nothing is back once it has stayed open this long (FR-C1). */
+export const RECONNECT_SETTLE_MS = 2000;
+
+/** The events that ask for an inspect of their container, for what events don't carry (§8 table). */
+const REFRESHING: ReadonlySet<EventKind> = new Set<EventKind>(['create', 'start', 'die', 'health']);
+
+export interface ProjectSummary { name: string; services: number; status: ProjectStatus; }   // FR-P1
+
+export interface CommandError { command: string; stderr: string; atMs: number; }            // FR-C3
+
+export interface ProjectStoreSnapshot {
+  projects?: ProjectSummary[];          // by name; left out until the list is first read
+  selected?: string;                    // the selected project's name
+  project?: Project;                    // the selected project, from the latest inspect
+  timelines: ContainerTimeline[];       // one per container of `project`, in its order
+  findings: Finding[];                  // live, then resolved (FR-D11)
+  connection: 'live' | 'reconnecting';  // FR-C1
+  errors: CommandError[];                                                       // FR-C3
+  skipped: { eventLines: number; inspectItems: number; dependencies: number };  // NFR-7
+}
+
+/** Where the selected project is kept (FR-P3): window.localStorage in the app. */
+export type ProjectStoreStorage = Pick<Storage, 'getItem' | 'setItem'>;
+
+export interface ProjectStoreOptions {
+  gateway: DockerGateway;
+  /** The time in milliseconds. */
+  now: () => number;
+  storage: ProjectStoreStorage;
+}
+
+export interface ProjectStore {
+  /** Calls `listener` once for each new snapshot; returns a function that removes it. */
+  subscribe(listener: () => void): () => void;
+  /** The same object until something in it changes. */
+  getSnapshot(): ProjectStoreSnapshot;
+  /** Opens the project-list stream, reads the list and restores the saved selection. Never rejects. */
+  start(): Promise<void>;
+  /** Selects a project and backfills its history, then follows its live events. Never rejects. */
+  select(project: string): Promise<void>;
+  /** Closes the streams and stops every update. */
+  dispose(): void;
+}
+
+// ---- A stream that opens again when it ends (FR-C1) ----------------------------------------------------------------
+
+interface KeptStream {
+  /** It ended and isn't back yet. */
+  readonly waiting: boolean;
+  close(): void;
+}
+
+interface KeepOpenOptions {
+  /** Opens the stream; `reopening` is false the first time. */
+  open(handlers: LiveEventsHandlers, reopening: boolean): LiveEventsStream;
+  onLine(line: string): void;
+  /** `waiting` changed. */
+  onWaiting(): void;
+  /** A reopened stream is back. */
+  onBack?(): void;
+}
+
+/**
+ * Keeps a `docker events` stream open: one that ends opens again after RECONNECT_MIN_MS, then twice the previous
+ * delay, at most RECONNECT_MAX_MS. A reopened stream is back once it sends a line or has stayed open for
+ * RECONNECT_SETTLE_MS; the delay then starts again from RECONNECT_MIN_MS.
+ */
+function keepOpen({ open, onLine, onWaiting, onBack }: KeepOpenOptions): KeptStream {
+  let stream: LiveEventsStream | undefined;
+  let closed = false;
+  let waiting = false;
+  let delayMs = RECONNECT_MIN_MS;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const back = (): void => {
+    clearTimeout(settleTimer);
+    if (!waiting) return;
+    waiting = false;
+    delayMs = RECONNECT_MIN_MS;
+    onWaiting();
+    onBack?.();
+  };
+
+  const connect = (reopening: boolean): void => {
+    let ended = false;
+    stream = open(
+      {
+        onLine: (line) => {
+          if (closed || ended) return;
+          back();
+          onLine(line);
+        },
+        onEnd: () => {
+          if (closed || ended) return;
+          ended = true;
+          stream = undefined;
+          clearTimeout(settleTimer);
+          retryTimer = setTimeout(() => connect(true), delayMs);
+          delayMs = Math.min(delayMs * 2, RECONNECT_MAX_MS);
+          if (!waiting) {
+            waiting = true;
+            onWaiting();
+          }
+        },
+      },
+      reopening,
+    );
+    // No handler runs before open() has returned, so the stream can't have ended yet.
+    if (waiting) settleTimer = setTimeout(back, RECONNECT_SETTLE_MS);
+  };
+
+  connect(false);
+  return {
+    get waiting() {
+      return waiting;
+    },
+    close() {
+      closed = true;
+      clearTimeout(retryTimer);
+      clearTimeout(settleTimer);
+      stream?.close();
+      stream = undefined;
+    },
+  };
+}
+
+// ---- The store -----------------------------------------------------------------------------------------------------
+
+/** The project's containers, in the order of its services (FR-T1). */
+const containersOf = (project: Project): ContainerInfo[] => project.services.flatMap((service) => service.containers);
+
+/** The selected project: its kept events, and its timelines and findings once the backfill is done. */
+interface Selection {
+  name: string;
+  /** The end of the backfill, and where the live stream starts, in seconds. */
+  untilSec: number;
+  ready: boolean;
+  /** Kept events by container id (FR-T6), the lines they came from, and the latest event time. */
+  events: Map<string, DockerEvent[]>;
+  lines: Set<string>;
+  latestMs?: number;
+  timelines: ContainerTimeline[];
+  findings: Finding[];
+  stream?: KeptStream;
+}
+
+export function createProjectStore({ gateway, now, storage }: ProjectStoreOptions): ProjectStore {
+  const listeners = new Set<() => void>();
+  let disposed = false;
+  /** The latest details of each container ps lists; undefined until the list is first read. */
+  let containers: Map<string, ContainerInfo> | undefined;
+  let selection: Selection | undefined;
+  let listStream: KeptStream | undefined;
+  /** The latest failure of each command (FR-C3). */
+  const errors = new Map<string, CommandError>();
+  let skippedEventLines = 0;
+  let skippedInspectItems = 0;
+  let snapshot = buildSnapshot();
+
+  function allContainers(): ContainerInfo[] {
+    return [...(containers?.values() ?? [])];
+  }
+
+  function projectNamed(name: string): Project {
+    return groupProjects(allContainers()).find((project) => project.name === name) ?? { name, services: [] };
+  }
+
+  function summaryOf(project: Project): ProjectSummary {
+    const sel = selection;
+    // Inspect alone, except for the selected project once its backfill is done (FR-P1).
+    const findings = sel?.ready && sel.name === project.name ? sel.findings : runRules(project, [], now());
+    return { name: project.name, services: project.services.length, status: projectStatus(project, findings) };
+  }
+
+  function buildSnapshot(): ProjectStoreSnapshot {
+    const sel = selection;
+    const ready = sel?.ready === true;
+    const waiting = listStream?.waiting === true || sel?.stream?.waiting === true;
+    return {
+      projects: containers && groupProjects(allContainers()).map(summaryOf),
+      selected: sel?.name,
+      project: sel && projectNamed(sel.name),
+      timelines: ready ? sel.timelines : [],
+      findings: ready ? sel.findings : [],
+      connection: waiting ? 'reconnecting' : 'live',
+      errors: [...errors.values()].sort((a, b) => a.atMs - b.atMs),
+      skipped: {
+        eventLines: skippedEventLines,
+        inspectItems: skippedInspectItems,
+        dependencies: allContainers().reduce((sum, { skippedDependencies = 0 }) => sum + skippedDependencies, 0),
+      },
+    };
+  }
+
+  /** A new snapshot, which every listener hears of. */
+  function emit(): void {
+    if (disposed) return;
+    snapshot = buildSnapshot();
+    for (const listener of [...listeners]) listener();
+  }
+
+  /** Runs a command: its failure replaces the command's error, its success removes it (FR-C3). */
+  async function attempt<T>(command: string, run: () => Promise<T>): Promise<T | undefined> {
+    try {
+      const value = await run();
+      if (errors.delete(command)) emit();
+      return value;
+    } catch (error) {
+      // A gateway rejects with a DockerCommandError; anything else (a value a builder refuses) is shown as it is, so
+      // the store never rejects.
+      const stderr = error instanceof DockerCommandError ? error.stderr : String(error);
+      errors.set(command, { command, stderr, atMs: now() });
+      emit();
+      return undefined;
+    }
+  }
+
+  /** The selected project's timelines and findings, from its kept events and the latest details (FR-T6, FR-D11). */
+  function rebuild(): void {
+    const sel = selection;
+    if (sel?.ready !== true) return;
+    const project = projectNamed(sel.name);
+    const nowMs = now();
+    sel.timelines = containersOf(project).map((container) =>
+      backfillTimeline(container, sel.events.get(container.id) ?? []),
+    );
+    sel.findings = diffFindings(sel.findings, sortFindings(runRules(project, sel.timelines, nowMs)), nowMs);
+  }
+
+  /** Keeps the events of these lines that aren't kept yet, and returns them. */
+  function keep(sel: Selection, lines: readonly string[]): DockerEvent[] {
+    const { events, skipped } = parseEventLines(lines.join('\n'));
+    skippedEventLines += skipped;
+    const added: DockerEvent[] = [];
+    for (const event of events) {
+      if (sel.lines.has(event.raw)) continue;
+      sel.lines.add(event.raw);
+      const kept = sel.events.get(event.containerId);
+      if (kept === undefined) sel.events.set(event.containerId, [event]);
+      else kept.push(event);
+      sel.latestMs = Math.max(sel.latestMs ?? event.timeMs, event.timeMs);
+      added.push(event);
+    }
+    return added;
+  }
+
+  /** New details of some containers: they replace the old ones, and a new container joins its service. */
+  function update(items: readonly unknown[]): void {
+    for (const item of items) {
+      const info = toContainerInfo(item);
+      if (info !== null) containers?.set(info.id, info);
+    }
+  }
+
+  // The project list (FR-P1, FR-P5): one read at a time; asked for during one, one more runs after it.
+  let listRun: Promise<void> | undefined;
+  let listAgain = false;
+
+  function readList(): Promise<void> {
+    if (listRun !== undefined) {
+      listAgain = true;
+      return listRun;
+    }
+    const run = async (): Promise<void> => {
+      do {
+        listAgain = false;
+        await readListOnce();
+      } while (listAgain && !disposed);
+      listRun = undefined;
+    };
+    listRun = run();
+    return listRun;
+  }
+
+  async function readListOnce(): Promise<void> {
+    const ids = await attempt('ps', () => gateway.listContainerIds());
+    const items = ids && (await attempt('inspect', () => gateway.inspect(ids)));
+    if (disposed) return;
+    if (items === undefined) {
+      // A failed read keeps the list there was, or gives an empty one at first.
+      if (containers === undefined) {
+        containers = new Map();
+        emit();
+      }
+      return;
+    }
+    const read = new Map<string, ContainerInfo>();
+    let bad = 0;
+    for (const item of items) {
+      const info = toContainerInfo(item);
+      if (info === null) bad += 1;
+      else read.set(info.id, info);
+    }
+    containers = read;
+    skippedInspectItems = bad;
+    rebuild();
+    emit();
+  }
+
+  // Inspect refreshes after live events: one at a time, for every container asked for since the previous one began.
+  const refreshIds = new Set<string>();
+  let refreshing = false;
+
+  function refresh(id: string): void {
+    refreshIds.add(id);
+    if (!refreshing) void runRefreshes();
+  }
+
+  async function runRefreshes(): Promise<void> {
+    refreshing = true;
+    while (refreshIds.size > 0 && !disposed) {
+      const ids = [...refreshIds];
+      refreshIds.clear();
+      const items = await attempt('inspect', () => gateway.inspect(ids));
+      if (disposed) break;
+      if (items === undefined) continue;
+      update(items);
+      rebuild();
+      emit();
+    }
+    refreshing = false;
+  }
+
+  function savedProject(): string | undefined {
+    try {
+      return storage.getItem(SELECTED_PROJECT_KEY) ?? undefined;
+    } catch {
+      return undefined; // FR-P3: a storage that fails is treated as empty
+    }
+  }
+
+  async function start(): Promise<void> {
+    if (disposed) return;
+    // Opened before the list is read, so no change is missed in between (FR-P5). It has no --since, so the list is
+    // read again when it is back after an end.
+    listStream = keepOpen({
+      open: (handlers) => gateway.liveEvents({ projectListOnly: true }, handlers),
+      onLine: () => void readList(),
+      onWaiting: emit,
+      onBack: () => void readList(),
+    });
+    await readList();
+    const saved = savedProject();
+    if (saved !== undefined && groupProjects(allContainers()).some(({ name }) => name === saved)) await select(saved);
+  }
+
+  async function select(name: string): Promise<void> {
+    if (disposed || selection?.name === name) return;
+    try {
+      storage.setItem(SELECTED_PROJECT_KEY, name);
+    } catch {
+      // FR-P3: failing to store is silent
+    }
+    selection?.stream?.close(); // FR-C2
+    const sel: Selection = {
+      name,
+      untilSec: now() / 1000,
+      ready: false,
+      events: new Map(),
+      lines: new Set(),
+      timelines: [],
+      findings: [],
+    };
+    selection = sel;
+    emit();
+
+    // Backfill (FR-T5): the latest details of the project's containers, and its past events since the earliest one
+    // was created.
+    const projectContainers = containersOf(projectNamed(name));
+    const ids = projectContainers.map(({ id }) => id);
+    const sinceSec = Math.min(...projectContainers.map(({ createdMs }) => createdMs)) / 1000;
+    const [items, lines] = await Promise.all([
+      attempt('inspect', () => gateway.inspect(ids)),
+      ids.length === 0 ? [] : attempt('events', () => gateway.pastEvents(name, sinceSec, sel.untilSec)),
+    ]);
+    if (disposed || selection !== sel) return;
+    if (items !== undefined) update(items);
+    keep(sel, lines ?? []);
+    sel.ready = true;
+    rebuild();
+    emit();
+
+    // Live events (FR-T6), resumed from the latest kept event after an end (FR-C1).
+    sel.stream = keepOpen({
+      open: (handlers, reopening) => {
+        const sinceSec = reopening && sel.latestMs !== undefined ? sel.latestMs / 1000 : sel.untilSec;
+        return gateway.liveEvents({ project: name, sinceSec }, handlers);
+      },
+      onLine: (line) => {
+        const skippedBefore = skippedEventLines;
+        const added = keep(sel, [line]);
+        for (const event of added) if (REFRESHING.has(event.kind)) refresh(event.containerId);
+        if (added.length > 0) rebuild();
+        if (added.length > 0 || skippedEventLines !== skippedBefore) emit();
+      },
+      onWaiting: emit,
+    });
+  }
+
+  function dispose(): void {
+    disposed = true;
+    listStream?.close();
+    selection?.stream?.close();
+    listeners.clear();
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => snapshot,
+    start,
+    select,
+    dispose,
+  };
+}
