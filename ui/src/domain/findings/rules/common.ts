@@ -1,12 +1,15 @@
 import { explainExitCode } from '../../exitCodes';
-import type { ContainerTimeline, Finding, Phase, PhaseSpan } from '../../types';
+import type { ContainerInfo, ContainerTimeline, Finding, Phase, PhaseSpan } from '../../types';
 import type { RuleContext } from '../types';
 
 /** One evidence row, left out when its value is undefined. */
 export type EvidenceRow = [label: string, value: string | undefined];
 
-/** The texts and time a rule gives; the rest of a Finding comes from the context. */
-export type FindingFields = Pick<Finding, 'ruleId' | 'severity' | 'title' | 'explanation' | 'nextStep' | 'sinceMs'>;
+/** The texts and times a rule gives; the rest of a Finding comes from the context. */
+export type FindingFields = Pick<
+  Finding,
+  'ruleId' | 'severity' | 'title' | 'explanation' | 'nextStep' | 'sinceMs' | 'blockedBy'
+>;
 
 /** The finding of the context's container, with the evidence rows that have a value. Rules leave rootCause false. */
 export function finding({ container }: RuleContext, fields: FindingFields, rows: EvidenceRow[]): Finding {
@@ -17,6 +20,16 @@ export function finding({ container }: RuleContext, fields: FindingFields, rows:
     evidence: rows.flatMap(([label, value]) => (value === undefined ? [] : [{ label, value }])),
     rootCause: false,
   };
+}
+
+/** The containers of this service in the context's project, ordered by number (FR-T1); none when it has no such service. */
+export function containersOf({ project }: RuleContext, service: string): ContainerInfo[] {
+  return project.services.find(({ name }) => name === service)?.containers ?? [];
+}
+
+/** The last span of this container's timeline in the context, or undefined when it has none. */
+export function lastSpanOf({ timelines }: RuleContext, container: ContainerInfo): PhaseSpan | undefined {
+  return timelines.find(({ containerId }) => containerId === container.id)?.spans.at(-1);
 }
 
 /** The phase of the timeline's last span: the container's current phase. */
