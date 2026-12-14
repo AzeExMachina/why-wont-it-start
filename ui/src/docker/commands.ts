@@ -17,7 +17,8 @@ const COMMAND_SEPARATOR = /\||;|&&|[\r\n]/;
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
 const PROJECT_LABEL = 'com.docker.compose.project';
-const JSON_FORMAT = ['--format', '{{json .}}'];
+/** The CLI's name for the template `{{json .}}`: the same output, with no argument that needs quoting (ADR-0011). */
+const JSON_FORMAT = ['--format', 'json'];
 
 /** Throws unless `command` runs one of the read-only subcommands with no argument that could start another command. */
 export function assertReadOnly(command: DockerCommand): void {
