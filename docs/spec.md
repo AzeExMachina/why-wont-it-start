@@ -67,7 +67,7 @@ Acceptance criteria use Given / When / Then. "The demo stack" is the Compose pro
 - **FR-T3 — Markers.** Events are marked on the row: start, exit (with code), restart, OOM, health change, stop/kill. Hover or keyboard focus shows the time and details.
 - **FR-T4 — Time axis.** The axis runs from the earliest container creation in the project to now and moves with time. Zoom presets: since project start (default), last 15 min, last 5 min, last 1 min.
 - **FR-T5 — History (backfill).** When a project is selected, past events since its earliest container creation are loaded. Where events are missing (the daemon keeps only recent history), phases are derived from `docker inspect` timestamps (`Created`, `State.StartedAt`, `State.FinishedAt`, `State.Health`) and marked "approximate".
-- **FR-T6 — Live updates.** New events for the selected project appear within 1 second.
+- **FR-T6 — Live updates.** New events for the selected project appear within 1 second. Past events and the live stream overlap, and a reconnect resumes from the time of the last event (FR-C1), so the same event can arrive twice and an older event can arrive after a newer one: an event already applied changes nothing, and each event is placed by its time.
 - **FR-T7 — Durations.** Rows show key durations in words: "healthy after 40 s", "ran 3 s before exiting", "waiting for 2 min".
 - **FR-T8 — Table view.** A toggle shows the same data as an accessible table (service, container, current phase, since, restarts, last exit code). Tests use it to read the timeline.
 - **FR-T9 — Restarts.** A restart is any start of a container after its first start. The row shows the restart count.
@@ -307,6 +307,19 @@ export interface StatsSample {
 
 - 128 isn't a signal (n would be 0). Docker sets it on a container it couldn't start, such as `web` after its port conflict (A7), but a process can also exit with 128 (`git` does on a fatal error), so it gets the generic text; `State.Error` says when Docker couldn't start the container (FR-D3, FR-D7).
 - Linux signals go up to 64, so codes from 193 to 255 aren't read as signals: 255 is usually a process that called `exit(-1)`. Negative codes, codes above 255 and codes that aren't whole numbers also get the generic text. `explainExitCode` never throws (NFR-7).
+
+**Timelines** (`domain/timeline.ts`). `applyEvent(state, event, container)` returns the `ContainerTimeline` of `container` (a `ContainerInfo`) with one more event: `state` is its timeline so far, or `undefined` before its first event. It returns a new timeline and never changes `state`. An event of another container changes nothing. `buildTimelines(events, containers)` returns one timeline per container, in the order of `containers`, built by applying that container's events. Events of containers that aren't in `containers` (the plain container, one-off containers, containers that no longer exist) are dropped. A container without events gets a timeline with no spans and no markers, for backfill to fill (FR-T5).
+- `markers` are all the container's events, ordered by `timeMs`; events with the same time keep the order they were applied in. An event equal in every field to one already in `markers` changes nothing (FR-T6).
+- `spans` are rebuilt from the markers, in order, so the result doesn't depend on the order events arrive in (FR-T6). Each span ends where the next one starts (`toMs`); the last one stays open. Events open these phases:
+  - `create` opens `created`.
+  - `start` opens `starting` when the container has a healthcheck (`hasHealthcheck`), otherwise `running`.
+  - `health` opens the phase of its status (`starting`, `healthy` or `unhealthy`), unless that phase is already open, or the open span is `exited`, `oom-killed` or `removed`: Docker runs healthchecks only while the container runs. With no span open yet (the container's earlier events are lost, A4) it opens its phase.
+  - `die` opens `exited` with the event's exit code, or `oom-killed` with it when there is an `oom` event between the last `start` and the `die` (A9). A `die` without an exit code (NFR-7) opens the phase without one.
+  - `destroy` opens `removed`.
+  - `oom`, `kill`, `stop` and `restart` open nothing; they are markers only. Docker also sends `die` when a container stops and `start` when it starts again (A8).
+- `restarts` is the number of `start` events after the first one (FR-T9): 5 for `worker`, which started 6 times (A8). `firstStartMs` is the time of the first `start` event and `firstHealthyMs` the time of the first `health` event with status `healthy`; each is left out until there is one.
+
+`formatDuration(ms)` gives a duration in words (FR-T7): whole seconds under a minute (`0 s` to `59 s`), whole minutes under an hour (`1 min` to `59 min`), then hours and minutes (`1 h`, `1 h 5 min`); hours keep counting past a day (`26 h 5 min`). Each unit is rounded down, like times elsewhere in this section: 40.4 s gives `40 s`, 2 min 59 s gives `2 min`. A negative duration, or one that isn't a finite number, gives `0 s`; `formatDuration` never throws (NFR-7).
 
 ## 8. Docker commands
 
