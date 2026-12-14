@@ -408,6 +408,12 @@ All commands run through `ddClient.docker.cli.exec(cmd, args)` (non-streaming) o
 
 Quoting of `{{json .}}` must be checked on Windows (A5).
 
+**Command builders** (`docker/commands.ts`). Each row of the table has a builder that returns a `DockerCommand`, `{ cmd, args }`: `cmd` is the subcommand and `args` its arguments as in the table, one array element per argument, so `{{json .}}` is one argument, without quotes (A5).
+- `listContainerIdsCommand()`, `inspectCommand(ids)`, `pastEventsCommand(project, sinceSec, untilSec)`, `liveEventsCommand(project, sinceSec)`, `projectListEventsCommand()`, `statsCommand(ids)` and `logsCommand(id, tail)` build the rows in the order of the table. Ids keep the order they are given in. `tail` is the number of lines: 50 for the log peek (FR-L1).
+- `sinceSec` and `untilSec` are Unix times in seconds and need not be whole, such as the time of the last event received (FR-C1) divided by 1000. `--since` and `--until` take them in whole seconds, rounded down: a resumed stream may then get the events of that second again, which change nothing (FR-T6).
+- A builder throws instead of building a command that reads something else, or more than it was asked for: for a project name or container id that doesn't start with an ASCII letter or digit and continue with only ASCII letters, digits, `_`, `.` and `-` (Docker's rule for container names, which Compose project names and container ids follow), so no value can be read as an option or split into several arguments; for an empty list of ids, since `docker stats` without ids reads every running container on the machine and `docker inspect` without ids fails; for a time that isn't a finite number of at least 0; and for a `tail` that isn't a whole number of at least 0. A gateway asked about no containers returns an empty result without running a command.
+- Every builder passes its command through `assertReadOnly(command)`, which throws unless `cmd` is exactly `ps`, `inspect`, `events`, `stats` or `logs` (NFR-1), and throws when an argument contains `|`, `;`, `&&` or a line break, which a shell would read as the start of another command.
+
 ## 9. Packaging
 
 **`metadata.json`**

@@ -25,5 +25,5 @@
   },
   "include": ["src"],
   /* Run in Node and read files with node:fs, so tsconfig.node.json checks them */
-  "exclude": ["src/packaging.test.ts", "src/test/fixtures.test.ts"]
+  "exclude": ["src/packaging.test.ts", "src/privacy.test.ts", "src/test/fixtures.test.ts"]
 }
