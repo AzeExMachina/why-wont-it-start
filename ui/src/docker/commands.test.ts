@@ -66,7 +66,7 @@ describe('docker command builders', () => {
           '--until', '1797120047',
           '--filter', 'type=container',
           '--filter', 'label=com.docker.compose.project=wwis-demo',
-          '--format', '{{json .}}',
+          '--format', 'json',
         ],
       },
       liveEvents: {
@@ -75,7 +75,7 @@ describe('docker command builders', () => {
           '--since', '1797120047',
           '--filter', 'type=container',
           '--filter', 'label=com.docker.compose.project=wwis-demo',
-          '--format', '{{json .}}',
+          '--format', 'json',
         ],
       },
       projectListEvents: {
@@ -85,12 +85,20 @@ describe('docker command builders', () => {
           '--filter', 'label=com.docker.compose.project',
           '--filter', 'event=create',
           '--filter', 'event=destroy',
-          '--format', '{{json .}}',
+          '--format', 'json',
         ],
       },
-      stats: { cmd: 'stats', args: ['--no-stream', '--format', '{{json .}}', ID_B, ID_A] },
+      stats: { cmd: 'stats', args: ['--no-stream', '--format', 'json', ID_B, ID_A] },
       logs: { cmd: 'logs', args: ['--tail', '50', '--timestamps', ID_A] },
     });
+  });
+
+  it('[§8] no argument holds a space or a quote, so every gateway can pass them as they are (A5, ADR-0011)', () => {
+    for (const command of fixtureCommands()) {
+      for (const arg of command.args) {
+        expect(arg, `${command.cmd} ${arg}`).not.toMatch(/\s|["']/);
+      }
+    }
   });
 
   it('[§8] the --since and --until values are whole seconds', () => {

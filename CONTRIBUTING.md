@@ -104,7 +104,7 @@ Then tag `v<version>`, create the GitHub release with the changelog entry, and c
 | `docker extension install` refuses the image | Settings → Extensions: turn off "Allow only extensions distributed through the Docker Marketplace". Or install with `-f`. |
 | The tab is blank | Open DevTools with `docker extension dev debug …`. 404s on `/assets/…` mean Vite's `base` isn't `'./'`; also check the build was copied to `/ui`. |
 | Hot reload shows nothing | The dev server must be on port 3000 (`strictPort`). Run `docker extension dev reset …` and set `ui-source` again. |
-| `--format {{json .}}` fails through the SDK on Windows | See assumption A5 in [spec §13](docs/spec.md#13-assumptions-to-confirm): try the template wrapped in double quotes, and record the result there. |
+| `docker events` or `docker stats` rejects `--format json` | The Docker CLI is older than 23.0, which added `--format json` ([ADR-0011](docs/adr/0011-ask-docker-for-json-with-format-json.md)): update Docker Desktop. |
 | `npm ci` fails in `docker build` | `ui/package-lock.json` is missing or out of date: run `npm install` in `ui/` and commit the lock file. |
 | `hog` isn't killed in the demo | Check that `mem_limit` and `memswap_limit` are both 16m; lower them if needed and update spec §10. |
 | Changes don't appear in Docker Desktop | Rebuild the image and run `docker extension update …`, or use hot reload. |

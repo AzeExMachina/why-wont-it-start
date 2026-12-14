@@ -14,6 +14,7 @@ Each significant design decision is recorded here as a short, numbered document:
 | [0008](0008-react-18-mui-6-docker-theme-vite.md) | React 18, MUI v6, the Docker theme and Vite | Accepted |
 | [0009](0009-distribute-through-docker-hub.md) | Distribute through Docker Hub | Accepted |
 | [0010](0010-stand-in-docker-theme-outside-docker-desktop.md) | Stand in for Docker Desktop's theme options outside Docker Desktop | Accepted |
+| [0011](0011-ask-docker-for-json-with-format-json.md) | Ask the Docker CLI for JSON with `--format json` | Accepted |
 
 ## Statuses
 
