@@ -101,8 +101,8 @@ Findings carry no log lines: each finding opens the log peek of its container (F
 
 ### 4.5 Map (FR-M) — should-have for 0.1
 
-- **FR-M1 — Layout.** One node per service, grouped into columns by network (a service on several networks sits in its first network alphabetically, with a badge listing the others). Within a group, dependencies are placed before (left of / above) the services that depend on them. Layout is deterministic: the same project gives the same positions.
-- **FR-M2 — Edges.** An arrow for each `depends_on`, labelled with its condition; dashed for `service_started`.
+- **FR-M1 — Layout.** One node per service, grouped by network (a service on several networks sits in its first network alphabetically, with a badge listing the others). A group is one or more columns of at most 5 services. Within a group, dependencies are placed before (above, or in a column to the left of) the services that depend on them. Layout is deterministic: the same project gives the same positions. The details are in §7, "Map layout".
+- **FR-M2 — Edges.** An arrow for each `depends_on`, from the service to the one it depends on, labelled with its condition; dashed for `service_started`.
 - **FR-M3 — Node content.** Service name, phase (colour + text), published ports, CPU %, memory used. The node pulses gently in proportion to CPU use.
 - **FR-M4 — Stats.** CPU, memory and network are sampled every 2 s, only while the Map tab is visible, with at most one sampling command in flight. The canvas animates at display rate (target 60 fps) by interpolating between samples.
 - **FR-M5 — Details.** Clicking a node selects the same service in the timeline and offers the log peek.
@@ -262,6 +262,28 @@ export interface StatsSample {
   cpuPercent: number; memBytes: number; memLimitBytes: number;
   netRxBytes: number; netTxBytes: number;
 }
+
+export interface MapGroup {           // one network's columns, with its name in a header on top (FR-M1)
+  network?: string;                   // left out for the group of services without a network
+  x: number; y: number; width: number; height: number;
+}
+
+export interface MapNode {            // one service (FR-M1)
+  service: string;
+  network?: string;                   // the network of its group
+  otherNetworks: string[];            // badges, by name
+  x: number; y: number;               // top-left corner, in CSS pixels
+  width: number; height: number;
+}
+
+export interface MapEdge {            // one depends_on (FR-M2)
+  from: string;                       // the service that depends
+  to: string;                         // the service it depends on: the arrow points here
+  condition: DependencyCondition;
+  dashed: boolean;                    // true for service_started
+}
+
+export interface MapLayout { groups: MapGroup[]; nodes: MapNode[]; edges: MapEdge[]; width: number; height: number; }
 ```
 
 **Event lines** (`domain/events.ts`). `parseEventLine` reads one line of `docker events --format {{json .}}` (shape in §13 A9) and returns a `DockerEvent` or `null`; `parseEventLines` reads many and returns `{ events, skipped }`.
@@ -360,6 +382,15 @@ export interface StatsSample {
 - A size is a number followed by its unit, as Docker writes them: `B`; the decimal units `kB`, `MB`, `GB`, `TB` and `PB` (powers of 1000), which Docker uses for `NetIO`; the binary units `KiB`, `MiB`, `GiB`, `TiB` and `PiB` (powers of 1024), which it uses for `MemUsage`. Docker writes the number with Go's `%g`, so a size just under 1000 of a decimal unit, such as 999.7 kB, is written `1e+03kB`; the exponent is read. Sizes are rounded to the nearest whole byte: `6.941MiB` gives 7278166.
 - A value that can't be read gives 0, and the line still gives a sample (NFR-7): `--`, which Docker writes for a container whose stats it can't read (`-- / --` for `MemUsage`), an empty or missing field, a field that isn't a string, or a number without one of the units above.
 - A blank line gives `null`. Any other line that isn't a JSON object with a non-empty string `Container` gives `null` and is a bad line, which the caller counts (NFR-7). `parseStatsLine` never throws.
+
+**Map layout** (`domain/layout.ts`). `layoutProject(project)` returns the `MapLayout` of a project: where the map draws each group and service (FR-M1) and which arrows it draws (FR-M2), in CSS pixels from the top-left corner; the map view scales it to fit. It reads only the names, networks and dependencies of the project's services, never the order they are listed in, so the same project always gives the same layout. It doesn't change `project`.
+- **A service's networks and dependencies** are those of its first container by `number`: Compose creates the containers of a service from the same configuration. A service without containers has neither.
+- **Groups.** A service sits in the group of its first network by name; its other networks are its `otherNetworks`, by name. Groups are ordered by network name. Services without a network (`network_mode: service:…` or `container:…`) share one last group, without `network`. A node's `network` is its group's.
+- **Order in a group.** Services are placed one at a time: next comes the first service by name whose dependencies in the same group are all placed already, so a dependency always comes before the services that depend on it. When no service is ready, which only a dependency cycle gives (Compose refuses cycles, but a label can still hold one, NFR-7), the first service by name not yet placed comes next. Dependencies in other groups don't change the order. In the demo, the order is `admin`, `cache`, `db`, `api`, `docs`, `hog`, `oneshot`, `web`, `worker`.
+- **Columns.** A group fills its columns in that order, top to bottom, `MAP_ROWS = 5` services to a column, then the next column to the right. Columns are numbered from 0 across all groups, left to right. The node in column c and row r (both from 0) is `MAP_NODE_WIDTH = 200` by `MAP_NODE_HEIGHT = 88`, at x = `MAP_MARGIN` + c × (`MAP_NODE_WIDTH` + `MAP_COLUMN_GAP`) and y = `MAP_MARGIN` + `MAP_HEADER_HEIGHT` + r × (`MAP_NODE_HEIGHT` + `MAP_ROW_GAP`), with `MAP_MARGIN = 16`, `MAP_HEADER_HEIGHT = 32` (room for the network name), `MAP_COLUMN_GAP = 64` and `MAP_ROW_GAP = 24`. In the demo, `admin` to `docs` fill column 0 and `hog` to `worker` column 1.
+- **Sizes.** A group starts at the x of its first column and at y = `MAP_MARGIN`, and holds its header and its columns: for k columns and n services in its first, tallest column, its width is k × `MAP_NODE_WIDTH` + (k − 1) × `MAP_COLUMN_GAP` and its height `MAP_HEADER_HEIGHT` + n × `MAP_NODE_HEIGHT` + (n − 1) × `MAP_ROW_GAP`. The layout's `width` and `height` are those of the smallest box holding every group, plus `MAP_MARGIN` on each side: 496 × 600 for the demo. A project without services gives no groups, nodes or edges, and a size of 0 × 0.
+- **Edges.** One edge for each dependency of each service (FR-M2), `from` the service `to` its dependency, with the dependency's condition, and `dashed` true for `service_started`. A dependency on the service itself, or on a service without a node (no containers in the project), gives no edge.
+- **Order of the result.** `groups` in their order; `nodes` by column, then by row; `edges` in the order of their `from` node, then by the name of `to`.
 
 ## 8. Docker commands
 
