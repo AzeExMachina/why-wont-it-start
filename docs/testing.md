@@ -51,14 +51,19 @@ The app uses it automatically outside Docker Desktop, or with `?fake=<set>` in t
 
 ## Contract tests
 
-`ui/contract/` runs the production command builder through `NodeCliGateway` against a real Docker and checks that the whole pipeline produces the expected results from live output:
+`ui/contract/` runs the production command builder through `NodeCliGateway` against a real Docker and checks that the whole pipeline produces the expected results from live output.
+
+The suite brings up the demo stack itself, the way the capture script does ([ADR-0012](adr/0012-contract-tests-bring-up-the-demo-stack.md)). It takes the stack down, opens its live event stream, runs `docker compose up -d`, waits 75 s and leaves the stack running. The daemon keeps only its last 256 events (spec §13 A4), so a stack started earlier would already have lost the events the findings need. Then:
 
 - the demo project is found with its 9 services (FR-P1);
-- the live demo produces the same findings, in the same order, as the golden fixture test (FR-D);
+- the live event stream gives the same findings as the golden fixture test (FR-D);
+- the past events and backfill, as the app loads them on project select (FR-T5), give the same findings except `docs`' slow start (FR-D8), whose start event the daemon has dropped by then;
 - a short-lived probe container produces create, start and die events on the live stream within 10 s (FR-T6);
 - stats parse to numbers (FR-M3); logs contain the expected lines (FR-L1).
 
-The suite skips itself with a clear message when Docker isn't reachable. In CI it runs on a Linux runner with Docker Engine; differences between Docker Engine and Docker Desktop (for example error texts) are recorded in spec §13.
+Findings are compared by rule, service and root cause: root causes first, then each severity in order. The order by time within a severity isn't compared, because Compose starts the services without dependencies at the same time, and the order they fail in changes from run to run.
+
+The compose commands and the probe container run in the test setup only, never through `docker/commands.ts`. The suite skips itself with a clear message when Docker isn't reachable. In CI it runs on a Linux runner with Docker Engine; differences between Docker Engine and Docker Desktop (for example error texts) are recorded in spec §13.
 
 ## Browser end-to-end tests
 
@@ -124,7 +129,7 @@ All run in `ui/`.
 | `npm test` | unit and component tests |
 | `npm run test:watch` | the same, re-running on change |
 | `npm run coverage` | tests with coverage thresholds |
-| `npm run test:contract` | contract tests against real Docker (demo stack running) |
+| `npm run test:contract` | contract tests against real Docker; they recreate the demo stack (about 1.5 min) |
 | `npm run e2e` | Playwright browser tests (first run: `npx playwright install chromium`) |
 | `npm run typecheck` · `npm run lint` | static checks |
 
