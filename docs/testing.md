@@ -63,7 +63,7 @@ The suite brings up the demo stack itself, the way the capture script does ([ADR
 
 Findings are compared by rule, service and root cause: root causes first, then each severity in order. The order by time within a severity isn't compared, because Compose starts the services without dependencies at the same time, and the order they fail in changes from run to run.
 
-The compose commands and the probe container run in the test setup only, never through `docker/commands.ts`. The suite skips itself with a clear message when Docker isn't reachable. In CI it runs on a Linux runner with Docker Engine; differences between Docker Engine and Docker Desktop (for example error texts) are recorded in spec §13.
+The compose commands and the probe container run in the test setup only, never through `docker/commands.ts`. The suite skips itself with a clear message when Docker isn't reachable. In CI it runs on a Linux runner with Docker Engine; differences between Docker Engine and Docker Desktop (for example error texts) are recorded in spec §13. The job first switches the Engine to the `cgroupfs` cgroup driver, the one Docker Desktop uses. With the runner's default, `systemd`, Docker loses some out-of-memory kills, and `hog` then gets FR-D7 instead of FR-D4 (A12). Run the suite on Docker Desktop, or on an Engine set up the same way.
 
 ## Browser end-to-end tests
 

@@ -67,6 +67,15 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
+      # Docker Desktop runs containers with the cgroupfs driver. The runner's Engine defaults to systemd, which
+      # loses out-of-memory kills, so hog would get FR-D7 instead of FR-D4 (spec §13 A12).
+      - name: Run Docker Engine with the cgroupfs driver, as Docker Desktop does
+        run: |
+          f=/etc/docker/daemon.json
+          cur=$(sudo cat "$f" 2>/dev/null || echo '{}')
+          echo "$cur" | jq '. + {"exec-opts": ["native.cgroupdriver=cgroupfs"]}' | sudo tee "$f" > /dev/null
+          sudo systemctl restart docker
+          test "$(docker info --format '{{.CgroupDriver}}')" = cgroupfs
       # The suite skips itself when Docker can't be reached; here that fails the job.
       - run: docker info
       - run: npm run test:contract
