@@ -99,8 +99,8 @@ Findings carry no log lines: each finding opens the log peek of its container (F
 
 ### 4.4 Logs (FR-L)
 
-- **FR-L1 — Log peek.** From a timeline row, a map node or a finding, open a drawer with the container's last 50 log lines, with timestamps, stdout and stderr merged in time order.
-- **FR-L2 — Copy.** A button copies the shown lines to the clipboard; failure shows a short message.
+- **FR-L1 — Log peek.** From a timeline row, a map node or a finding, open a drawer with the container's last 50 log lines, with timestamps, stdout and stderr merged in time order. A timeline row opens the peek of its container, a finding the peek of its `containerId`. The drawer is titled with the container's name (`wwis-demo-worker-1`) and shows the lines as Docker writes them, each starting with its time in UTC, in a monospace font. While they are read it shows `Reading the logs…`; a container without output shows `No log lines.`; a failed `logs` command shows an alert in the drawer with the command name and its stderr (FR-C3). The lines are read once each time the peek opens: it doesn't follow the logs (§8, "Log peek").
+- **FR-L2 — Copy.** A button copies the shown lines to the clipboard (`navigator.clipboard.writeText`), each followed by a line break, as Docker prints them; it is disabled while there are no lines. When copying fails (the call rejects, or the page has no clipboard), the drawer shows `Couldn't copy the log lines.`
 
 ### 4.5 Map (FR-M) — should-have for 0.1
 
@@ -433,10 +433,16 @@ All commands run through `ddClient.docker.cli.exec(cmd, args)` (non-streaming) o
 - Events are the lines of `events.jsonl` that the command's filters keep, in their order. `pastEvents` gives the lines of the project (its label) from `sinceSec` to `untilSec`, both rounded down to whole seconds and both included, compared with `timeNano` as Docker does: so an event later in the second `untilSec` is left out. `liveEvents` sends the lines of the project from `sinceSec` whose time (`timeNano` in whole milliseconds) has come by `now()` right after it returns, then each later one when the clock reaches its time. With `projectListOnly` it sends only the `create` and `destroy` lines of containers with the label `com.docker.compose.project`, from the time it opens.
 - `failNext(command, stderr)` makes the next call that runs `command` (`ps`, `inspect`, `events`, `stats` or `logs`) fail, and only that call: a method rejects with a `DockerCommandError`, a stream ends with `onEnd('error', stderr)`. A call about no containers runs no command, so it leaves the failure for the next one. `endStream()` ends every open stream with `onEnd('error')`, as when Docker stops; a stream opened afterwards works again (FR-C1).
 
-**Project store** (`state/projectStore.ts`). `createProjectStore({ gateway, now, storage })` runs the commands of the table for the UI and keeps what they give in one snapshot ([ADR-0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)): the project list, and the selected project with its timelines and findings. `gateway` is a `DockerGateway`, `now()` the time in milliseconds, and `storage` (`getItem`, `setItem`) keeps the selected project: `window.localStorage` in the app, a stand-in in tests. The store has `subscribe(listener)`, which returns a function that removes the listener, `getSnapshot()`, `start()`, `select(project)` and `dispose()`. `useProjectStore(store)` (`state/useProjectStore.ts`) gives a component the snapshot through React's `useSyncExternalStore`.
+**Project store** (`state/projectStore.ts`). `createProjectStore({ gateway, now, storage })` runs the commands of the table for the UI and keeps what they give in one snapshot ([ADR-0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)): the project list, the selected project with its timelines and findings, and the open log peek. `gateway` is a `DockerGateway`, `now()` the time in milliseconds, and `storage` (`getItem`, `setItem`) keeps the selected project: `window.localStorage` in the app, a stand-in in tests. The store has `subscribe(listener)`, which returns a function that removes the listener, `getSnapshot()`, `start()`, `select(project)`, `showLogs(containerId)`, `hideLogs()` and `dispose()`. `useProjectStore(store)` (`state/useProjectStore.ts`) gives a component the snapshot through React's `useSyncExternalStore`.
 
 ```ts
 export interface ProjectSummary { name: string; services: number; status: ProjectStatus; }   // FR-P1
+
+export interface LogPeek {              // FR-L1
+  containerId: string;
+  lines?: string[];                     // left out while they are read, and after a failure
+  error?: string;                       // the stderr of a failed `logs` command (FR-C3)
+}
 
 export interface ProjectStoreSnapshot {
   projects?: ProjectSummary[];          // by name; left out until the list is first read
@@ -447,6 +453,7 @@ export interface ProjectStoreSnapshot {
   connection: 'live' | 'reconnecting';  // FR-C1
   errors: { command: string; stderr: string; atMs: number }[];                  // FR-C3
   skipped: { eventLines: number; inspectItems: number; dependencies: number };  // NFR-7
+  logs?: LogPeek;                       // the open log peek; left out when none is open (FR-L1)
 }
 ```
 
@@ -461,6 +468,7 @@ export interface ProjectStoreSnapshot {
 - **Reconnect (FR-C1).** `docker events` without `--until` doesn't end by itself, so a stream that ends (`onEnd`, for either reason) is opened again after a delay: 1 s (`RECONNECT_MIN_MS = 1000`), then twice the previous delay, at most 30 s (`RECONNECT_MAX_MS = 30000`). A reopened stream is back once it sends a line or has stayed open for 2 s (`RECONNECT_SETTLE_MS = 2000`); its next delay is then 1 s again. `connection` is `'reconnecting'` from the end of a stream until every stream is back, then `'live'`. The live stream resumes from the latest `timeMs` of the kept events, in seconds (from `untilSec` without one); the events it sends again are dropped (FR-T6). The project-list stream has no `--since`, so when it is back the list is read again.
 - **Errors (FR-C3).** When `listContainerIds`, `inspect` or `pastEvents` rejects with a `DockerCommandError`, `errors` holds its `command` (`ps`, `inspect` or `events`), its `stderr` and the time, in place of an earlier error of the same command; the next success of that command removes it. The store goes on with what it has: a failed list keeps the list it had (none at first: `projects` is then empty), a failed inspect keeps the details it had, and failed past events leave the timelines to inspect and live events. A stream that ends shows in `connection`, not in `errors`.
 - **Skipped input (NFR-7).** `eventLines` counts the lines that `parseEventLines` skips in past and live events since `start()`, each time one is read. `inspectItems` is the number of items of the latest list's `inspect` that give no `ContainerInfo`, and `dependencies` the sum of `skippedDependencies` of the containers the store keeps.
+- **Log peek (FR-L1, FR-C3).** `showLogs(containerId)` opens the log peek of a container of `project`: `logs` becomes `{ containerId }`, then `logs(containerId, 50)` runs (`LOG_PEEK_LINES = 50`). Its output gives `lines`: its lines as Docker writes them, without their line breaks, and none for an empty output. When it rejects, `error` is the `stderr` of the `DockerCommandError`; `errors` doesn't change, since the drawer shows it. Each `showLogs` reads once, also for the container already shown: the peek doesn't follow the logs. `showLogs` returns a promise that settles once the read has ended; it never rejects. `hideLogs()` leaves `logs` out. A read that ends after `hideLogs()`, another `showLogs`, `select` or `dispose()` is dropped. `showLogs` of a container that isn't in `project` does nothing, and selecting another project hides the peek (FR-C2).
 - **dispose()** closes the streams, stops the timers and drops what is still on its way; no listener is called afterwards.
 
 ## 9. Packaging

@@ -1,6 +1,7 @@
 // The startup timeline (FR-T1–FR-T9, ADR-0007): a row for each container of the chosen project, its phases and events
-// on one time axis that runs to now, drawn with DOM elements. A toggle shows the same data as a table (FR-T8). It reads
-// the project store's snapshot (ADR-0005) and the clock the store reads.
+// on one time axis that runs to now, drawn with DOM elements, and a button that opens its log peek (FR-L1). A toggle
+// shows the same data as a table (FR-T8). It reads the project store's snapshot (ADR-0005) and the clock the store
+// reads.
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import { alpha, type Theme } from '@mui/material/styles';
@@ -12,6 +13,7 @@ import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { ContainerInfo, ContainerTimeline, EventKind, Phase, PhaseSpan, Project, Service } from '../domain/types';
 import type { ProjectStore } from '../state/projectStore';
 import { useProjectStore } from '../state/useProjectStore';
+import { LogsButton } from './LogsButton';
 import { TimelineTable } from './TimelineTable';
 import { markersOf, rowNotes, spanText, type Marker } from './timelineText';
 import { TimeOfDay } from './TimeOfDay';
@@ -226,10 +228,12 @@ interface ContainerRowProps {
   timeline?: ContainerTimeline;
   range: TimeWindow;
   nowMs: number;
+  /** Opens the container's log peek (FR-L1). */
+  onShowLogs: () => void;
 }
 
-/** A container's row: its name, durations and restarts, then its track (FR-T1, FR-T7, FR-T9). */
-function ContainerRow({ name, label, timeline, range, nowMs }: ContainerRowProps) {
+/** A container's row: its name, durations and restarts, its logs button, then its track (FR-T1, FR-T7, FR-T9, FR-L1). */
+function ContainerRow({ name, label, timeline, range, nowMs, onShowLogs }: ContainerRowProps) {
   const notes = timeline === undefined ? [] : rowNotes(timeline, nowMs);
   return (
     <Box
@@ -238,7 +242,10 @@ function ContainerRow({ name, label, timeline, range, nowMs }: ContainerRowProps
       sx={{ display: 'grid', gridTemplateColumns: `${LABEL_WIDTH}px 1fr`, columnGap: 2, alignItems: 'center', py: 0.5 }}
     >
       <Box sx={{ minWidth: 0 }}>
-        {label}
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <Box sx={{ minWidth: 0 }}>{label}</Box>
+          <LogsButton name={name} onClick={onShowLogs} />
+        </Stack>
         {notes.map((note) => (
           <Typography key={note} variant="caption" component="div" color="text.secondary">
             {note}
@@ -250,12 +257,16 @@ function ContainerRow({ name, label, timeline, range, nowMs }: ContainerRowProps
   );
 }
 
+/** Opens the log peek of the container with this id (FR-L1). */
+type ShowLogs = (containerId: string) => void;
+
 /** A service's entry: one row, or one sub-row per container when it is scaled (FR-T1). */
-function ServiceEntry({ service, timelines, range, nowMs }: {
+function ServiceEntry({ service, timelines, range, nowMs, showLogs }: {
   service: Service;
   timelines: readonly ContainerTimeline[];
   range: TimeWindow;
   nowMs: number;
+  showLogs: ShowLogs;
 }) {
   const nameId = useId();
   const scaled = service.containers.length > 1;
@@ -276,24 +287,33 @@ function ServiceEntry({ service, timelines, range, nowMs }: {
           timeline={timelineOf(container)}
           range={range}
           nowMs={nowMs}
+          onShowLogs={() => showLogs(container.id)}
         />
       ))}
     </Box>
   );
 }
 
-function Chart({ project, timelines, range, nowMs }: {
+function Chart({ project, timelines, range, nowMs, showLogs }: {
   project: Project;
   timelines: readonly ContainerTimeline[];
   range: TimeWindow;
   nowMs: number;
+  showLogs: ShowLogs;
 }) {
   return (
     <Box>
       <Axis range={range} />
       <Box component="ul" aria-label="Services" sx={{ m: 0, p: 0, listStyle: 'none' }}>
         {project.services.map((service) => (
-          <ServiceEntry key={service.name} service={service} timelines={timelines} range={range} nowMs={nowMs} />
+          <ServiceEntry
+            key={service.name}
+            service={service}
+            timelines={timelines}
+            range={range}
+            nowMs={nowMs}
+            showLogs={showLogs}
+          />
         ))}
       </Box>
     </Box>
@@ -350,7 +370,13 @@ export function TimelineView({ store, now }: TimelineViewProps) {
         )}
       </Stack>
       {view === 'chart' ? (
-        <Chart project={project} timelines={timelines} range={range} nowMs={nowMs} />
+        <Chart
+          project={project}
+          timelines={timelines}
+          range={range}
+          nowMs={nowMs}
+          showLogs={(containerId) => void store.showLogs(containerId)}
+        />
       ) : (
         <TimelineTable project={project} timelines={timelines} />
       )}

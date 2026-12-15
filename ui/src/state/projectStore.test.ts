@@ -4,6 +4,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import eventsRaw from '../test/fixtures/wwis-demo/events.jsonl?raw';
+import workerLogsRaw from '../test/fixtures/wwis-demo/logs/worker-1.txt?raw';
 import metaRaw from '../test/fixtures/wwis-demo/meta.json?raw';
 import { FakeDockerGateway, loadFixtureSet, type FixtureSet } from '../docker/fakeGateway';
 import type { LiveEventsFilter } from '../docker/gateway';
@@ -195,6 +196,29 @@ function recordStreams(gateway: FakeDockerGateway, now: () => number): StreamLog
     return { close: opened.close };
   });
   return log;
+}
+
+/**
+ * Holds the answers of the gateway's next `count` logs reads, which still answer as the fake does: the n-th read
+ * answers once the n-th function returned is called, whether before or after the read began.
+ */
+function holdLogs(gateway: FakeDockerGateway, count: number): (() => void)[] {
+  const gates = Array.from({ length: count }, () => {
+    let open = (): void => undefined;
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { open, opened };
+  });
+  const logs = gateway.logs.bind(gateway);
+  let reads = 0;
+  vi.spyOn(gateway, 'logs').mockImplementation(async (id, tail) => {
+    const gate = gates[reads];
+    reads += 1;
+    if (gate !== undefined) await gate.opened;
+    return logs(id, tail);
+  });
+  return gates.map(({ open }) => open);
 }
 
 const projectStreams = (log: StreamLog, project = PROJECT): OpenedStream[] =>
@@ -854,6 +878,138 @@ describe('createProjectStore', () => {
     disposedInspect.mockClear();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(disposedInspect).not.toHaveBeenCalled();
+  });
+
+  it("[FR-L1] showLogs() reads the container's last 50 lines, once each time; hideLogs() closes the peek", async () => {
+    const { store, gateway } = await demoStore();
+    await store.start();
+    await store.select(PROJECT);
+    const logs = vi.spyOn(gateway, 'logs');
+    const worker = demo('worker');
+    const api = demo('api');
+
+    // The peek opens at once, while its lines are read.
+    const showing = store.showLogs(worker.id);
+    expect(store.getSnapshot().logs).toEqual({ containerId: worker.id });
+    await expect(showing).resolves.toBeUndefined();
+    expect(logs).toHaveBeenCalledExactlyOnceWith(worker.id, 50);
+
+    // The lines as Docker writes them, without their line breaks: worker's six, each starting with its time in UTC
+    // (--timestamps), stdout and stderr merged.
+    const lines = store.getSnapshot().logs?.lines ?? [];
+    expect(store.getSnapshot().logs).toEqual({ containerId: worker.id, lines });
+    expect(lines).toHaveLength(6);
+    for (const line of lines) expect(line).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z worker: REDIS_URL is not set$/);
+    expect(lines.map((line) => `${line}\n`).join('')).toBe(workerLogsRaw);
+
+    // A container without output (api never started) has no lines.
+    await store.showLogs(api.id);
+    expect(store.getSnapshot().logs).toEqual({ containerId: api.id, lines: [] });
+
+    // Each showLogs reads again, also for the container already shown: the peek doesn't follow the logs.
+    await store.showLogs(api.id);
+    expect(logs.mock.calls).toEqual([
+      [worker.id, 50],
+      [api.id, 50],
+      [api.id, 50],
+    ]);
+
+    store.hideLogs();
+    expect(store.getSnapshot().logs).toBeUndefined();
+    expect(store.getSnapshot().errors).toEqual([]);
+  });
+
+  it('[FR-C3] a failed logs command gives the peek its stderr and leaves errors alone', async () => {
+    const { store, gateway } = await demoStore();
+    await store.start();
+    await store.select(PROJECT);
+    const worker = demo('worker');
+    const noSuchContainer = `Error response from daemon: No such container: ${worker.id}`;
+
+    gateway.failNext('logs', noSuchContainer);
+    await expect(store.showLogs(worker.id)).resolves.toBeUndefined();
+    // No lines: the drawer shows the error instead (FR-L1). The store's errors are those of its own commands.
+    expect(store.getSnapshot().logs).toEqual({ containerId: worker.id, error: noSuchContainer });
+    expect(store.getSnapshot().errors).toEqual([]);
+
+    // The next opening reads again, and gets the lines.
+    await store.showLogs(worker.id);
+    expect(store.getSnapshot().logs?.error).toBeUndefined();
+    expect(store.getSnapshot().logs?.lines).toHaveLength(6);
+  });
+
+  it('[FR-L1] a read that ends after hideLogs(), another showLogs(), select() or dispose() is dropped', async () => {
+    const { store, gateway } = await demoStore({ fixtures: withOtherProject(await loadFixtureSet('wwis-demo')) });
+    await store.start();
+    await store.select(PROJECT);
+    const [hiddenRead, overtakenRead, laterRead, selectedAwayRead, disposedRead] = holdLogs(gateway, 5);
+    const worker = demo('worker');
+    const cache = demo('cache');
+
+    // Hidden before its lines come: the peek stays closed.
+    const hidden = store.showLogs(worker.id);
+    store.hideLogs();
+    hiddenRead();
+    await hidden;
+    expect(store.getSnapshot().logs).toBeUndefined();
+
+    // Overtaken by another showLogs: the later peek keeps its lines, though the earlier read ends last.
+    const overtaken = store.showLogs(worker.id);
+    const later = store.showLogs(cache.id);
+    laterRead();
+    await later;
+    const cachePeek = store.getSnapshot().logs;
+    expect(cachePeek?.containerId).toBe(cache.id);
+    expect(cachePeek?.lines).toHaveLength(7);
+    overtakenRead();
+    await overtaken;
+    expect(store.getSnapshot().logs).toEqual(cachePeek);
+
+    // Another project chosen while the lines are read: the peek is hidden, and its lines don't bring it back.
+    const selectedAway = store.showLogs(worker.id);
+    await store.select(OTHER);
+    expect(store.getSnapshot().logs).toBeUndefined();
+    selectedAwayRead();
+    await selectedAway;
+    expect(store.getSnapshot().logs).toBeUndefined();
+
+    // Disposed while the lines are read: nothing reaches the store.
+    await store.select(PROJECT);
+    const disposing = store.showLogs(worker.id);
+    const last = store.getSnapshot();
+    const listener = vi.fn();
+    store.subscribe(listener);
+    store.dispose();
+    stores.delete(store);
+    disposedRead();
+    await expect(disposing).resolves.toBeUndefined();
+    expect(listener).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toBe(last);
+  });
+
+  it("[FR-L1] showLogs() of a container that isn't in the project does nothing; selecting another project hides the peek", async () => {
+    const { store, gateway } = await demoStore({ fixtures: withOtherProject(await loadFixtureSet('wwis-demo')) });
+    await store.start();
+    const logs = vi.spyOn(gateway, 'logs');
+    const worker = demo('worker');
+
+    // No project is chosen yet.
+    const unselected = store.getSnapshot();
+    await store.showLogs(worker.id);
+    expect(store.getSnapshot()).toBe(unselected);
+
+    // wwis-other's copy of cache isn't in wwis-demo.
+    await store.select(PROJECT);
+    const selected = store.getSnapshot();
+    await store.showLogs(OTHER_ID);
+    expect(store.getSnapshot()).toBe(selected);
+    expect(logs).not.toHaveBeenCalled();
+
+    // A peek open when another project is chosen closes (FR-C2).
+    await store.showLogs(worker.id);
+    expect(store.getSnapshot().logs?.containerId).toBe(worker.id);
+    await store.select(OTHER);
+    expect(store.getSnapshot().logs).toBeUndefined();
   });
 
   it('[§8] dispose() closes the streams and stops every update', async () => {

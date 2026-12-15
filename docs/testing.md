@@ -140,7 +140,7 @@ All run in `ui/`.
 | FR-P1–FR-P5 | `projects.test.ts`, `projectStore.test.ts`, `ProjectPicker.test.tsx`, `App.test.tsx`, `pipeline.contract.test.ts`, `demo.spec.ts`, `empty.spec.ts` |
 | FR-T1–FR-T9 | `events.test.ts`, `timeline.test.ts`, `backfill.test.ts`, `projectStore.test.ts`, `TimelineView.test.tsx`, `TimelineTable.test.tsx` |
 | FR-D1–FR-D12 | `dependencies.test.ts`, `exitCodes.test.ts`, `findings/rules/*.test.ts`, `engine.test.ts`, `FindingsPanel.test.tsx`, `pipeline.contract.test.ts` |
-| FR-L1, FR-L2 | `LogsDrawer.test.tsx`, `pipeline.contract.test.ts`, `demo.spec.ts` |
+| FR-L1, FR-L2 | `projectStore.test.ts`, `LogsDrawer.test.tsx`, `pipeline.contract.test.ts`, `demo.spec.ts` |
 | FR-M1–FR-M6 | `stats.test.ts`, `layout.test.ts`, `useStatsSampler.test.ts`, `MapView.test.tsx` |
 | FR-C1–FR-C3 | `ddClientGateway.test.ts`, `projectStore.test.ts`, `ReconnectBanner.test.tsx`, `ErrorAlerts.test.tsx` |
 | NFR-1, NFR-2 | `commands.test.ts`, `privacy.test.ts` |
