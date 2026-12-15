@@ -9,7 +9,7 @@ import statsRaw from '../test/fixtures/wwis-demo/stats.jsonl?raw';
 import { loadFixtureSet, type FakeDockerGateway, type FixtureSet } from '../docker/fakeGateway';
 import { parseStatsLine } from '../domain/stats';
 import type { StatsSample } from '../domain/types';
-import { demo } from '../test/demoStack';
+import { DEMO_NOW_MS, demo, eventsOf, handWritten } from '../test/demoStack';
 import { disposeStores, memoryStorage, OTHER_PROJECT, storeOnFixtures, withOtherProject } from '../test/storeOnFixtures';
 import type { ProjectStore, StatsPair } from './projectStore';
 import { useStatsSampler } from './useStatsSampler';
@@ -46,15 +46,27 @@ function pairsOf(services: string[], latestMs: number, previousMs?: number): Rec
   );
 }
 
-/** The wwis-demo set as Docker gives it once every container has stopped (in memory only). */
-async function withNothingRunning(): Promise<FixtureSet> {
+/** One item of `docker inspect`: the fields these tests read or change. */
+interface InspectJson {
+  Id: string;
+  State: { Status: string; Running: boolean };
+}
+
+/** The item as Docker gives it once the container has stopped: a copy, exited. */
+function stopped(item: InspectJson): InspectJson {
+  const copy = JSON.parse(JSON.stringify(item)) as InspectJson;
+  copy.State.Status = 'exited';
+  copy.State.Running = false;
+  return copy;
+}
+
+/** The wwis-demo set with only these services' containers still running, the others stopped (in memory only). */
+async function withOnlyRunning(...services: string[]): Promise<FixtureSet> {
   const set = await loadFixtureSet('wwis-demo');
-  const items = JSON.parse(set.inspect) as { State: { Status: string; Running: boolean } }[];
-  for (const { State } of items) {
-    if (State.Status !== 'running') continue;
-    State.Status = 'exited';
-    State.Running = false;
-  }
+  const keep = new Set(services.map((service) => demo(service).id));
+  const items = (JSON.parse(set.inspect) as InspectJson[]).map((item) =>
+    item.State.Status === 'running' && !keep.has(item.Id) ? stopped(item) : item,
+  );
   return { ...set, inspect: JSON.stringify(items) };
 }
 
@@ -144,12 +156,52 @@ describe('useStatsSampler', () => {
     ]);
 
     // With no container running, no command runs, and the snapshot has no stats.
-    const stopped = await selectedDemo(await withNothingRunning());
-    const stoppedStats = vi.spyOn(stopped.gateway, 'stats');
-    renderSampler(stopped.store);
+    const idle = await selectedDemo(await withOnlyRunning());
+    const idleStats = vi.spyOn(idle.gateway, 'stats');
+    renderSampler(idle.store);
     await wait(5 * INTERVAL_MS);
-    expect(stoppedStats).not.toHaveBeenCalled();
-    expect(stopped.store.getSnapshot().stats).toBeUndefined();
+    expect(idleStats).not.toHaveBeenCalled();
+    expect(idle.store.getSnapshot().stats).toBeUndefined();
+  });
+
+  it('[FR-M4] when the last running container stops, no command runs and the samples are left out', async () => {
+    // Only cache runs. It stops 3 s after the capture: Docker sends its die event, and inspect gives it as exited from
+    // then on, which the store reads in the inspect refresh that the event asks for.
+    const cache = demo('cache');
+    const dieMs = DEMO_NOW_MS + 3000;
+    const cacheStart = eventsOf(cache).find(({ kind }) => kind === 'start');
+    if (cacheStart === undefined) throw new Error('the capture has no start event of cache');
+    const cacheDies = handWritten(cacheStart, 'die', dieMs - cacheStart.timeMs, { exitCode: '0' });
+    const set = await withOnlyRunning('cache');
+    const { store, gateway, now } = await selectedDemo({ ...set, events: `${set.events.trimEnd()}\n${cacheDies.raw}\n` });
+    const startMs = now();
+    expect(startMs).toBe(DEMO_NOW_MS);
+    const inspect = gateway.inspect.bind(gateway);
+    vi.spyOn(gateway, 'inspect').mockImplementation(async (ids) =>
+      (await inspect(ids)).map((item) =>
+        now() >= dieMs && (item as InspectJson).Id === cache.id ? stopped(item as InspectJson) : item,
+      ),
+    );
+    const sampled = recordStats(gateway, now);
+
+    // cache is sampled at 0 s and 2 s.
+    renderSampler(store);
+    await wait(INTERVAL_MS);
+    expect(sampled.calls).toEqual([
+      { afterMs: 0, ids: [cache.id] },
+      { afterMs: 2000, ids: [cache.id] },
+    ]);
+    expect(store.getSnapshot().stats).toEqual(pairsOf(['cache'], startMs + 2000, startMs));
+
+    // It stops at 3 s. The tick at 4 s finds no container running: no command runs, and the samples are left out.
+    await wait(1000);
+    const services = store.getSnapshot().project?.services ?? [];
+    expect(services.find(({ name }) => name === 'cache')?.containers[0].status).toBe('exited');
+    await wait(1000);
+    expect(store.getSnapshot().stats).toBeUndefined();
+    await wait(10_000);
+    expect(timesOf(sampled)).toEqual([0, 2000]);
+    expect(store.getSnapshot().stats).toBeUndefined();
   });
 
   it("[FR-M4] doesn't sample while inactive (Map tab hidden), and stops on unmount", async () => {
