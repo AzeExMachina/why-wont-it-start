@@ -1,7 +1,7 @@
-// The timeline view (FR-T1–FR-T7, FR-T9, NFR-3, NFR-4): a row for each container of the chosen project, with its phases
-// and markers on one time axis. It reads the real project store, on the fake gateway and the recorded fixtures
-// (src/test/storeOnFixtures.ts); the expected phases and times come from the same capture, read by the domain
-// (src/test/demoStack.ts). Times are checked through the `datetime` of their <time> elements, which doesn't depend on
+// The timeline view (FR-T1–FR-T7, FR-T9, FR-M5, NFR-3, NFR-4): a row for each container of the chosen project, with its
+// phases and markers on one time axis, and the service selected on the map marked. It reads the real project store, on
+// the fake gateway and the recorded fixtures (src/test/storeOnFixtures.ts); the expected phases and times come from the
+// same capture, read by the domain (src/test/demoStack.ts). Times are checked through the `datetime` of their <time> elements, which doesn't depend on
 // the time zone the tests run in.
 import { DockerMuiV6ThemeProvider } from '@docker/docker-mui-theme';
 import { act, render, screen, within } from '@testing-library/react';
@@ -94,6 +94,7 @@ describe('TimelineView', () => {
   afterEach(() => {
     disposeStores();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('[FR-T1] one row per service; a scaled service shows #1, #2 sub-rows', async () => {
@@ -267,5 +268,31 @@ describe('TimelineView', () => {
     await user.click(screen.getByRole('button', { name: 'Table' }));
     expect(screen.getByRole('table', { name: 'Timeline' })).toBeVisible();
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('[FR-M5] the service selected on the map is marked as current, and scrolled into view', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { store, now } = await chosenProject();
+    const view = render(
+      <DockerMuiV6ThemeProvider>
+        <TimelineView store={store} now={now} selectedService="api" />
+      </DockerMuiV6ThemeProvider>,
+    );
+    const entry = (service: string): HTMLElement => within(services()).getByRole('listitem', { name: service });
+
+    // api's entry is the current one, and the timeline scrolls it into view.
+    expect(entry('api')).toHaveAttribute('aria-current', 'true');
+    for (const service of SERVICES.filter((name) => name !== 'api')) {
+      expect(entry(service), service).not.toHaveAttribute('aria-current');
+    }
+    expect(scrolled.mock.contexts).toEqual([entry('api')]);
+
+    // With no service selected, none is.
+    view.rerender(
+      <DockerMuiV6ThemeProvider>
+        <TimelineView store={store} now={now} />
+      </DockerMuiV6ThemeProvider>,
+    );
+    for (const service of SERVICES) expect(entry(service), service).not.toHaveAttribute('aria-current');
   });
 });

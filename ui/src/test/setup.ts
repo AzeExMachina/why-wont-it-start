@@ -26,6 +26,22 @@ afterEach(() => {
 // define; without this, a user-event call under vi.useFakeTimers() waits forever.
 (globalThis as Record<string, unknown>).jest = { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) };
 
+// jsdom lays nothing out, so it has no ResizeObserver and no Element.scrollIntoView, which Docker Desktop's Chromium
+// has. These stand-ins report no size and scroll nothing; a test that needs a size stubs its own (MapView.test.tsx).
+// Tests in the node environment have no DOM at all, and need neither.
+if (typeof Element === 'function') {
+  if (typeof (globalThis as Partial<typeof globalThis>).ResizeObserver !== 'function') {
+    globalThis.ResizeObserver = class ResizeObserverStandIn implements ResizeObserver {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  }
+  if (typeof (Element.prototype as Partial<Element>).scrollIntoView !== 'function') {
+    Element.prototype.scrollIntoView = function scrollIntoView(): void {};
+  }
+}
+
 // Docker Desktop injects the theme options that DockerMuiV6ThemeProvider reads
 // into the extension's page. Tests run without Docker Desktop, so they get a
 // stand-in with MUI's default light and dark palettes (ADR-0010).

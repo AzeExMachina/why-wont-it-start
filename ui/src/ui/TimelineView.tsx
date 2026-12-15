@@ -1,7 +1,7 @@
 // The startup timeline (FR-T1–FR-T9, ADR-0007): a row for each container of the chosen project, its phases and events
-// on one time axis that runs to now, drawn with DOM elements, and a button that opens its log peek (FR-L1). A toggle
-// shows the same data as a table (FR-T8). It reads the project store's snapshot (ADR-0005) and the clock the store
-// reads.
+// on one time axis that runs to now, drawn with DOM elements, and a button that opens its log peek (FR-L1). The service
+// selected on the map is marked as current (FR-M5). A toggle shows the same data as a table (FR-T8). It reads the
+// project store's snapshot (ADR-0005) and the clock the store reads.
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import { alpha, type Theme } from '@mui/material/styles';
@@ -9,11 +9,12 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { useEffect, useId, useState, type ReactNode } from 'react';
-import type { ContainerInfo, ContainerTimeline, EventKind, Phase, PhaseSpan, Project, Service } from '../domain/types';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import type { ContainerInfo, ContainerTimeline, EventKind, PhaseSpan, Project, Service } from '../domain/types';
 import type { ProjectStore } from '../state/projectStore';
 import { useProjectStore } from '../state/useProjectStore';
 import { LogsButton } from './LogsButton';
+import { phaseColour } from './phaseColour';
 import { TimelineTable } from './TimelineTable';
 import { markersOf, rowNotes, spanText, type Marker } from './timelineText';
 import { TimeOfDay } from './TimeOfDay';
@@ -22,6 +23,8 @@ export interface TimelineViewProps {
   store: ProjectStore;
   /** The time in milliseconds: the clock the store reads. */
   now: () => number;
+  /** The service selected on the map, whose entry is marked as current (FR-M5). */
+  selectedService?: string;
 }
 
 /** How often the axis moves on (FR-T4). */
@@ -65,18 +68,7 @@ function useNow(now: () => number): number {
   return nowMs;
 }
 
-// ---- Colours: each phase and event has one, and always a text too (FR-T2, NFR-4) -----------------------------------
-
-const PHASE_COLOUR: Record<Phase, (theme: Theme) => string> = {
-  created: (theme) => theme.palette.grey[500],
-  starting: (theme) => theme.palette.info.main,
-  running: (theme) => theme.palette.success.light,
-  healthy: (theme) => theme.palette.success.main,
-  unhealthy: (theme) => theme.palette.error.main,
-  exited: (theme) => theme.palette.warning.main,
-  'oom-killed': (theme) => theme.palette.error.dark,
-  removed: (theme) => theme.palette.grey[700],
-};
+// ---- Colours: each phase (phaseColour.ts) and event has one, and always a text too (FR-T2, NFR-4) -----------------
 
 function markerColour(theme: Theme, kind: EventKind): string {
   switch (kind) {
@@ -127,7 +119,7 @@ function Span({ span, range, nowMs }: { span: PhaseSpan; range: TimeWindow; nowM
       component="li"
       style={{ left: `${left}%`, width: `${right - left}%` }}
       sx={(theme) => {
-        const colour = PHASE_COLOUR[span.phase](theme);
+        const colour = phaseColour(theme, span.phase);
         return {
           position: 'absolute',
           top: 2,
@@ -260,15 +252,23 @@ function ContainerRow({ name, label, timeline, range, nowMs, onShowLogs }: Conta
 /** Opens the log peek of the container with this id (FR-L1). */
 type ShowLogs = (containerId: string) => void;
 
-/** A service's entry: one row, or one sub-row per container when it is scaled (FR-T1). */
-function ServiceEntry({ service, timelines, range, nowMs, showLogs }: {
+/**
+ * A service's entry: one row, or one sub-row per container when it is scaled (FR-T1). The current one, the service
+ * selected on the map, is highlighted and scrolled into view (FR-M5).
+ */
+function ServiceEntry({ service, timelines, range, nowMs, showLogs, current }: {
   service: Service;
   timelines: readonly ContainerTimeline[];
   range: TimeWindow;
   nowMs: number;
   showLogs: ShowLogs;
+  current: boolean;
 }) {
   const nameId = useId();
+  const entry = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (current) entry.current?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
   const scaled = service.containers.length > 1;
   const name = (
     <Typography id={nameId} variant="body2" sx={{ fontWeight: 600 }}>
@@ -277,7 +277,13 @@ function ServiceEntry({ service, timelines, range, nowMs, showLogs }: {
   );
   const timelineOf = (container: ContainerInfo) => timelines.find(({ containerId }) => containerId === container.id);
   return (
-    <Box component="li" aria-labelledby={nameId} sx={{ borderTop: 1, borderColor: 'divider', py: 0.5 }}>
+    <Box
+      component="li"
+      ref={entry}
+      aria-labelledby={nameId}
+      aria-current={current ? 'true' : undefined}
+      sx={{ borderTop: 1, borderColor: 'divider', py: 0.5, bgcolor: current ? 'action.selected' : undefined }}
+    >
       {scaled && name}
       {service.containers.map((container) => (
         <ContainerRow
@@ -294,12 +300,13 @@ function ServiceEntry({ service, timelines, range, nowMs, showLogs }: {
   );
 }
 
-function Chart({ project, timelines, range, nowMs, showLogs }: {
+function Chart({ project, timelines, range, nowMs, showLogs, selectedService }: {
   project: Project;
   timelines: readonly ContainerTimeline[];
   range: TimeWindow;
   nowMs: number;
   showLogs: ShowLogs;
+  selectedService?: string;
 }) {
   return (
     <Box>
@@ -313,6 +320,7 @@ function Chart({ project, timelines, range, nowMs, showLogs }: {
             range={range}
             nowMs={nowMs}
             showLogs={showLogs}
+            current={service.name === selectedService}
           />
         ))}
       </Box>
@@ -322,7 +330,7 @@ function Chart({ project, timelines, range, nowMs, showLogs }: {
 
 // ---- The view ------------------------------------------------------------------------------------------------------
 
-export function TimelineView({ store, now }: TimelineViewProps) {
+export function TimelineView({ store, now, selectedService }: TimelineViewProps) {
   const { selected, project, timelines } = useProjectStore(store);
   const nowMs = useNow(now);
   const [view, setView] = useState<View>('chart');
@@ -376,6 +384,7 @@ export function TimelineView({ store, now }: TimelineViewProps) {
           range={range}
           nowMs={nowMs}
           showLogs={(containerId) => void store.showLogs(containerId)}
+          selectedService={selectedService}
         />
       ) : (
         <TimelineTable project={project} timelines={timelines} />

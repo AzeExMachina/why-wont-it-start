@@ -1,24 +1,11 @@
+import { formatBytes } from '../../bytes';
 import type { Finding } from '../../types';
 import type { RuleContext } from '../types';
 import { currentPhaseStart, exitCodeText, finding, isExitWithCode } from './common';
 
-/** Binary units, each 1024 times the one before. */
-const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-const UNIT_STEP = 1024;
-
-/**
- * A memory limit in the largest unit that gives at least 1, with at most one decimal, rounded down and without a
- * trailing ".0": "16 MiB", "1.5 GiB". No limit when it is 0.
- */
+/** A memory limit in words: "16 MiB", "1.5 GiB" (formatBytes), or no limit when it is 0. */
 function memoryLimitText(bytes: number): string {
-  if (!(bytes > 0)) return 'no limit';
-  let unit = 0;
-  while (unit < UNITS.length - 1 && bytes >= UNIT_STEP ** (unit + 1)) unit += 1;
-  // Tenths of the unit, counted from whole numbers so that rounding down is exact.
-  const tenths = Math.floor((bytes * 10) / UNIT_STEP ** unit);
-  const whole = Math.floor(tenths / 10);
-  const decimal = tenths % 10;
-  return `${decimal === 0 ? whole : `${whole}.${decimal}`} ${UNITS[unit]}`;
+  return bytes > 0 ? formatBytes(bytes) : 'no limit';
 }
 
 /**
