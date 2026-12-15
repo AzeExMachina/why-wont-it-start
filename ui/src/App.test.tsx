@@ -86,4 +86,16 @@ describe('App', () => {
     await user.click(map);
     expect(screen.getByRole('region', { name: 'Findings' })).toBeVisible();
   });
+
+  it('[FR-T1] the Timeline tab shows the chosen project, one row per service', async () => {
+    const { store, now } = await storeOnFixtures({ storage: memoryStorage(PROJECT) });
+    await store.start();
+    render(<App store={store} now={now} />);
+
+    // The timeline of wwis-demo, with the time of the store's clock (FR-T4): a row for each of its 9 services.
+    const timeline = screen.getByRole('tabpanel', { name: 'Timeline' });
+    const services = within(timeline).getByRole('list', { name: 'Services' });
+    expect(within(services).getAllByRole('group')).toHaveLength(9);
+    expect(within(services).getByRole('group', { name: 'worker' })).toBeVisible();
+  });
 });

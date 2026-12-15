@@ -1,6 +1,6 @@
 // The app shell (spec §6): the header and the project picker, then, once a project is chosen, the Timeline and Map
 // tabs beside the findings. Components read the project store's snapshot and select through it (ADR-0005); whatever
-// renders App creates and starts the store.
+// renders App creates and starts the store, and gives App the clock the store reads.
 import { DockerMuiV6ThemeProvider } from '@docker/docker-mui-theme';
 import Box from '@mui/material/Box';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -13,6 +13,10 @@ import type { ProjectStore } from './state/projectStore';
 import { useProjectStore } from './state/useProjectStore';
 import { Header } from './ui/Header';
 import { ProjectPicker } from './ui/ProjectPicker';
+import { TimelineView } from './ui/TimelineView';
+
+/** The browser's clock, the one the app's store reads. */
+const systemNow = (): number => Date.now();
 
 const VIEWS = [
   { value: 'timeline', label: 'Timeline' },
@@ -21,8 +25,14 @@ const VIEWS = [
 
 type View = (typeof VIEWS)[number]['value'];
 
+interface AppProps {
+  store: ProjectStore;
+  /** The time in milliseconds: the clock the store reads. */
+  now?: () => number;
+}
+
 /** The chosen project: the Timeline and Map tabs, and the findings beside them. */
-function Workspace() {
+function Workspace({ store, now }: Required<AppProps>) {
   const [view, setView] = useState<View>('timeline');
   const id = useId();
   const tabId = (value: View): string => `${id}-tab-${value}`;
@@ -39,7 +49,9 @@ function Workspace() {
         </Tabs>
         {/* Every panel stays in the page for its tab's aria-controls; only the shown one is filled. */}
         {VIEWS.map(({ value }) => (
-          <Box key={value} role="tabpanel" id={panelId(value)} aria-labelledby={tabId(value)} hidden={view !== value} />
+          <Box key={value} role="tabpanel" id={panelId(value)} aria-labelledby={tabId(value)} hidden={view !== value}>
+            {value === 'timeline' && view === value && <TimelineView store={store} now={now} />}
+          </Box>
         ))}
       </Box>
       <Box component="section" aria-labelledby={findingsId} sx={{ flex: 1, minWidth: 0 }}>
@@ -51,7 +63,7 @@ function Workspace() {
   );
 }
 
-export default function App({ store }: { store: ProjectStore }) {
+export default function App({ store, now = systemNow }: AppProps) {
   const { projects, selected } = useProjectStore(store);
   const choosing = selected === undefined && projects !== undefined && projects.length > 0;
 
@@ -62,7 +74,7 @@ export default function App({ store }: { store: ProjectStore }) {
         <Header />
         <ProjectPicker store={store} />
         {choosing && <Typography color="text.secondary">Choose a project to see how it started.</Typography>}
-        {selected !== undefined && <Workspace />}
+        {selected !== undefined && <Workspace store={store} now={now} />}
       </Stack>
     </DockerMuiV6ThemeProvider>
   );
