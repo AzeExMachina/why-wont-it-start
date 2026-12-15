@@ -28,7 +28,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000/?fake=wwis-demo` to run the full UI against recorded fixtures, without Docker Desktop ([ADR-0005](docs/adr/0005-pure-domain-core-behind-a-docker-gateway.md)). Fake mode arrives with roadmap item 4.1.
+Open `http://localhost:3000/?fake=wwis-demo` to run the full UI against recorded fixtures, without Docker Desktop ([ADR-0005](docs/adr/0005-pure-domain-core-behind-a-docker-gateway.md)), or `?fake=empty` for a machine without Compose projects. Outside Docker Desktop the page uses `wwis-demo` when the URL names no set. The clock starts at the end of the capture, so the app sees the stack as Docker answered then ([spec §6](docs/spec.md#6-architecture)).
 
 ## Run inside Docker Desktop
 
@@ -69,7 +69,7 @@ Records real Docker output from the demo stack into `ui/src/test/fixtures/`, wit
 
 ## Tests
 
-The commands, layers and conventions are in the [testing strategy](docs/testing.md). In short: `npm test` for unit and component tests, `npm run test:contract` with the demo stack running, `npm run e2e` for browser tests, all from `ui/`.
+The commands, layers and conventions are in the [testing strategy](docs/testing.md). In short: `npm test` for unit and component tests, `npm run test:contract` with the demo stack running, `npm run e2e` for browser tests (first run: `npx playwright install chromium`), all from `ui/`.
 
 ## Workflow
 

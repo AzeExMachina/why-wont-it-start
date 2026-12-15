@@ -16,7 +16,6 @@ concurrency:
 
 # The branch rules on main require the checks named after these job ids
 # (`checks`, `image`): renaming a job leaves its required check waiting forever.
-# A later step adds an `e2e` job (4.1).
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -79,3 +78,33 @@ jobs:
       # The suite skips itself when Docker can't be reached; here that fails the job.
       - run: docker info
       - run: npm run test:contract
+
+  # Browser end-to-end tests (docs/testing.md): Playwright drives the real UI
+  # in Chromium, served by the Vite dev server in fake mode, so no Docker.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            ui/playwright-report/
+            ui/test-results/
+          retention-days: 14

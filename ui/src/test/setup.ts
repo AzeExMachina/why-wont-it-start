@@ -3,8 +3,7 @@ import 'vitest-canvas-mock';
 import { cleanup } from '@testing-library/react';
 import { afterEach, expect, vi } from 'vitest';
 import * as axeMatchers from 'vitest-axe/matchers';
-// Brings the package's declaration of the global `__ddMuiV6Themes` into scope.
-import type {} from '@docker/docker-mui-theme';
+import { defineStandInTheme } from '../ui/standInTheme';
 
 expect.extend(axeMatchers);
 
@@ -43,9 +42,6 @@ if (typeof Element === 'function') {
 }
 
 // Docker Desktop injects the theme options that DockerMuiV6ThemeProvider reads
-// into the extension's page. Tests run without Docker Desktop, so they get a
-// stand-in with MUI's default light and dark palettes (ADR-0010).
-globalThis.__ddMuiV6Themes = {
-  light: { palette: { mode: 'light' } },
-  dark: { palette: { mode: 'dark' } },
-};
+// into the extension's page. Tests run without Docker Desktop, so they get the
+// stand-in that fake mode uses too (ADR-0010).
+defineStandInTheme();
