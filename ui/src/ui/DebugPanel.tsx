@@ -15,6 +15,7 @@ export function DebugPanel({ store }: { store: ProjectStore }) {
     ['Skipped event lines', skipped.eventLines],
     ['Skipped inspect items', skipped.inspectItems],
     ['Skipped dependencies', skipped.dependencies],
+    ['Skipped stats lines', skipped.statsLines],
   ];
 
   return (
