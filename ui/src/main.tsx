@@ -12,15 +12,17 @@ const storage: ProjectStoreStorage = {
   setItem: (key, value) => window.localStorage.setItem(key, value),
 };
 
+// The store and the timeline read the same clock.
+const now = (): number => Date.now();
 const store = createProjectStore({
   gateway: new DdClientGateway(createDockerDesktopClient()),
-  now: () => Date.now(),
+  now,
   storage,
 });
 void store.start();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App store={store} />
+    <App store={store} now={now} />
   </StrictMode>,
 );
