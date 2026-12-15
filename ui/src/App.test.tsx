@@ -98,4 +98,15 @@ describe('App', () => {
     expect(within(services).getAllByRole('group')).toHaveLength(9);
     expect(within(services).getByRole('group', { name: 'worker' })).toBeVisible();
   });
+
+  it("[FR-D10] the findings area shows the chosen project's findings, root cause first", async () => {
+    const { store, now } = await storeOnFixtures({ storage: memoryStorage(PROJECT) });
+    await store.start();
+    render(<App store={store} now={now} />);
+
+    // The eight findings of wwis-demo, a card each, db's first.
+    const cards = within(screen.getByRole('region', { name: 'Findings' })).getAllByRole('article');
+    expect(cards).toHaveLength(8);
+    expect(cards[0]).toHaveAccessibleName('db is unhealthy');
+  });
 });

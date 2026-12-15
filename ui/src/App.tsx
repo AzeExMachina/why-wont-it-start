@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography';
 import { useId, useState } from 'react';
 import type { ProjectStore } from './state/projectStore';
 import { useProjectStore } from './state/useProjectStore';
+import { FindingsPanel } from './ui/FindingsPanel';
 import { Header } from './ui/Header';
 import { ProjectPicker } from './ui/ProjectPicker';
 import { TimelineView } from './ui/TimelineView';
@@ -58,6 +59,7 @@ function Workspace({ store, now }: Required<AppProps>) {
         <Typography variant="h6" component="h2" id={findingsId}>
           Findings
         </Typography>
+        <FindingsPanel store={store} />
       </Box>
     </Box>
   );
