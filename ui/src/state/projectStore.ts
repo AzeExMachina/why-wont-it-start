@@ -27,6 +27,8 @@ export const RECONNECT_SETTLE_MS = 2000;
  * start one, and only its details say so (§8, "Recheck"; FR-D3, FR-D7, FR-D11).
  */
 export const CREATED_RECHECK_MS = 2000;
+/** How many of a container's last log lines the log peek reads (FR-L1). */
+export const LOG_PEEK_LINES = 50;
 
 /** The events that ask for an inspect of their container, for what events don't carry (§8 table). */
 const REFRESHING: ReadonlySet<EventKind> = new Set<EventKind>(['create', 'start', 'die', 'health']);
@@ -34,6 +36,12 @@ const REFRESHING: ReadonlySet<EventKind> = new Set<EventKind>(['create', 'start'
 export interface ProjectSummary { name: string; services: number; status: ProjectStatus; }   // FR-P1
 
 export interface CommandError { command: string; stderr: string; atMs: number; }            // FR-C3
+
+export interface LogPeek {              // FR-L1
+  containerId: string;
+  lines?: string[];                     // left out while they are read, and after a failure
+  error?: string;                       // the stderr of a failed `logs` command (FR-C3)
+}
 
 export interface ProjectStoreSnapshot {
   projects?: ProjectSummary[];          // by name; left out until the list is first read
@@ -44,6 +52,7 @@ export interface ProjectStoreSnapshot {
   connection: 'live' | 'reconnecting';  // FR-C1
   errors: CommandError[];                                                       // FR-C3
   skipped: { eventLines: number; inspectItems: number; dependencies: number };  // NFR-7
+  logs?: LogPeek;                       // the open log peek; left out when none is open (FR-L1)
 }
 
 /** Where the selected project is kept (FR-P3): window.localStorage in the app. */
@@ -65,6 +74,10 @@ export interface ProjectStore {
   start(): Promise<void>;
   /** Selects a project and backfills its history, then follows its live events. Never rejects. */
   select(project: string): Promise<void>;
+  /** Opens the log peek of a container of the selected project and reads its last lines once (FR-L1). Never rejects. */
+  showLogs(containerId: string): Promise<void>;
+  /** Closes the log peek. */
+  hideLogs(): void;
   /** Closes the streams and stops every update. */
   dispose(): void;
 }
@@ -174,6 +187,9 @@ interface Selection {
   recheckTimer?: ReturnType<typeof setInterval>;
 }
 
+/** The lines of `docker logs` output, as Docker writes them, without their line breaks (FR-L1). */
+const logLines = (output: string): string[] => (output === '' ? [] : output.replace(/\n$/, '').split('\n'));
+
 /** Closes the selection's live stream and stops its rechecks (FR-C2). */
 function stopSelection(sel: Selection | undefined): void {
   sel?.stream?.close();
@@ -191,6 +207,8 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
   const errors = new Map<string, CommandError>();
   let skippedEventLines = 0;
   let skippedInspectItems = 0;
+  /** The open log peek (FR-L1): a new object each time it changes, so a read can tell whether it is still current. */
+  let logPeek: LogPeek | undefined;
   let snapshot = buildSnapshot();
 
   function allContainers(): ContainerInfo[] {
@@ -225,6 +243,7 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
         inspectItems: skippedInspectItems,
         dependencies: allContainers().reduce((sum, { skippedDependencies = 0 }) => sum + skippedDependencies, 0),
       },
+      logs: logPeek,
     };
   }
 
@@ -419,6 +438,7 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
       // FR-P3: failing to store is silent
     }
     stopSelection(selection); // FR-C2
+    logPeek = undefined;
     const sel: Selection = {
       name,
       untilSec: now() / 1000,
@@ -465,6 +485,35 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     });
   }
 
+  /**
+   * Opens the log peek of a container of the selected project and reads its last LOG_PEEK_LINES lines (FR-L1). A read
+   * for a peek that is no longer the open one is dropped; a failed one gives the peek its stderr (FR-C3).
+   */
+  async function showLogs(containerId: string): Promise<void> {
+    const sel = selection;
+    if (disposed || sel === undefined) return;
+    if (!containersOf(projectNamed(sel.name)).some(({ id }) => id === containerId)) return;
+    const peek: LogPeek = { containerId };
+    logPeek = peek;
+    emit();
+    let read: LogPeek;
+    try {
+      read = { containerId, lines: logLines(await gateway.logs(containerId, LOG_PEEK_LINES)) };
+    } catch (error) {
+      // As in attempt(): anything but a DockerCommandError is shown as it is, so showLogs never rejects.
+      read = { containerId, error: error instanceof DockerCommandError ? error.stderr : String(error) };
+    }
+    if (disposed || logPeek !== peek) return;
+    logPeek = read;
+    emit();
+  }
+
+  function hideLogs(): void {
+    if (logPeek === undefined) return;
+    logPeek = undefined;
+    emit();
+  }
+
   function dispose(): void {
     disposed = true;
     listStream?.close();
@@ -482,6 +531,8 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     getSnapshot: () => snapshot,
     start,
     select,
+    showLogs,
+    hideLogs,
     dispose,
   };
 }

@@ -1,5 +1,5 @@
 // The app shell (spec §6): the header and the project picker, then, once a project is chosen, the Timeline and Map
-// tabs beside the findings. Components read the project store's snapshot and select through it (ADR-0005); whatever
+// tabs beside the findings, and the log peek that their rows and cards open (FR-L1). Components read the project store's snapshot and select through it (ADR-0005); whatever
 // renders App creates and starts the store, and gives App the clock the store reads.
 import { DockerMuiV6ThemeProvider } from '@docker/docker-mui-theme';
 import Box from '@mui/material/Box';
@@ -13,6 +13,7 @@ import type { ProjectStore } from './state/projectStore';
 import { useProjectStore } from './state/useProjectStore';
 import { FindingsPanel } from './ui/FindingsPanel';
 import { Header } from './ui/Header';
+import { LogsDrawer } from './ui/LogsDrawer';
 import { ProjectPicker } from './ui/ProjectPicker';
 import { TimelineView } from './ui/TimelineView';
 
@@ -32,7 +33,7 @@ interface AppProps {
   now?: () => number;
 }
 
-/** The chosen project: the Timeline and Map tabs, and the findings beside them. */
+/** The chosen project: the Timeline and Map tabs, the findings beside them, and the log peek (FR-L1). */
 function Workspace({ store, now }: Required<AppProps>) {
   const [view, setView] = useState<View>('timeline');
   const id = useId();
@@ -61,6 +62,7 @@ function Workspace({ store, now }: Required<AppProps>) {
         </Typography>
         <FindingsPanel store={store} />
       </Box>
+      <LogsDrawer store={store} />
     </Box>
   );
 }

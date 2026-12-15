@@ -1,7 +1,7 @@
 // The findings panel (FR-D1–FR-D12, NFR-4): a card for each live finding of the chosen project, in the FR-D10 order the
 // store gives, root causes marked; "Everything started" when there are none and every container is ready (FR-D12);
 // and the resolved findings in a collapsed section, each with the time it resolved (FR-D11). It reads the project
-// store's snapshot (ADR-0005). Findings carry no log lines (§4.3): the log peek of their container shows them.
+// store's snapshot (ADR-0005). Findings carry no log lines (§4.3): each card opens the log peek of its container (FR-L1).
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -18,6 +18,7 @@ import type { ProjectStore } from '../state/projectStore';
 import { useProjectStore } from '../state/useProjectStore';
 import { ErrorIcon, ExpandIcon, InfoIcon, WaitingIcon, WarningIcon } from './icons';
 import { Label, type LabelColour } from './Label';
+import { LogsButton } from './LogsButton';
 import { TimeOfDay } from './TimeOfDay';
 
 /** Each severity's theme colour and icon, shown with its name, never alone (NFR-4). */
@@ -74,12 +75,17 @@ interface FindingCardProps {
   heading: 'h3' | 'h4';
   /** For a finding blocked by another service (FR-D5), the id of that service's first card, when it has one. */
   blockedByCardId?: string;
+  /** Opens the log peek of the finding's container (FR-L1). */
+  onShowLogs: () => void;
 }
 
-/** One finding: its severity, title, explanation, evidence and next step, and when it resolved (FR-D, FR-D11). */
-function FindingCard({ finding, id, heading, blockedByCardId }: FindingCardProps) {
+/**
+ * One finding: its severity, title, explanation, evidence and next step, when it resolved, and a button that opens the
+ * logs of its container (FR-D, FR-D11, FR-L1).
+ */
+function FindingCard({ finding, id, heading, blockedByCardId, onShowLogs }: FindingCardProps) {
   const titleId = `${id}-title`;
-  const { severity, rootCause, title, explanation, evidence, nextStep, blockedBy, resolvedMs } = finding;
+  const { severity, rootCause, title, explanation, evidence, nextStep, blockedBy, resolvedMs, service } = finding;
   return (
     // tabIndex -1: following a link to the card (FR-D5) can move the focus to it.
     <Card
@@ -118,6 +124,9 @@ function FindingCard({ finding, id, heading, blockedByCardId }: FindingCardProps
               Resolved at <TimeOfDay ms={resolvedMs} />
             </Typography>
           )}
+          <Box>
+            <LogsButton name={service} onClick={onShowLogs} />
+          </Box>
         </Stack>
       </CardContent>
     </Card>
@@ -136,7 +145,11 @@ function NoLiveFindings({ project, timelines }: { project: Project; timelines: C
 }
 
 /** The resolved findings, newest first, behind a button that shows and hides them (FR-D11). */
-function ResolvedFindings({ findings, cardIdOf }: { findings: Finding[]; cardIdOf: (finding: Finding) => string }) {
+function ResolvedFindings({ findings, cardIdOf, showLogs }: {
+  findings: Finding[];
+  cardIdOf: (finding: Finding) => string;
+  showLogs: (containerId: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   return (
@@ -158,7 +171,13 @@ function ResolvedFindings({ findings, cardIdOf }: { findings: Finding[]; cardIdO
         {open && (
           <Stack spacing={2} sx={{ pt: 1 }}>
             {findings.map((finding) => (
-              <FindingCard key={cardIdOf(finding)} finding={finding} id={cardIdOf(finding)} heading="h4" />
+              <FindingCard
+                key={cardIdOf(finding)}
+                finding={finding}
+                id={cardIdOf(finding)}
+                heading="h4"
+                onShowLogs={() => showLogs(finding.containerId)}
+              />
             ))}
           </Stack>
         )}
@@ -179,6 +198,7 @@ export function FindingsPanel({ store }: { store: ProjectStore }) {
     const first = live.find((candidate) => candidate.service === service);
     return first === undefined ? undefined : cardIdOf(first);
   };
+  const showLogs = (containerId: string): void => void store.showLogs(containerId);
 
   return (
     <Stack spacing={2} sx={{ pt: 1 }}>
@@ -189,13 +209,14 @@ export function FindingsPanel({ store }: { store: ProjectStore }) {
           id={cardIdOf(finding)}
           heading="h3"
           blockedByCardId={finding.blockedBy === undefined ? undefined : cardOfService(finding.blockedBy)}
+          onShowLogs={() => showLogs(finding.containerId)}
         />
       ))}
       {/* Until the history is read (FR-T5), nothing is known about readiness. */}
       {live.length === 0 && project !== undefined && timelines.length > 0 && (
         <NoLiveFindings project={project} timelines={timelines} />
       )}
-      {resolved.length > 0 && <ResolvedFindings findings={resolved} cardIdOf={cardIdOf} />}
+      {resolved.length > 0 && <ResolvedFindings findings={resolved} cardIdOf={cardIdOf} showLogs={showLogs} />}
     </Stack>
   );
 }

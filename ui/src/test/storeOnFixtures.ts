@@ -86,7 +86,8 @@ const stores = new Set<ProjectStore>();
  * A project store on a fake gateway with the fixture set `fixtures` (a set's name or a set changed in memory),
  * wwis-demo unless given, and storage in memory unless given. It isn't started. `now` is the clock that the store and
  * the fake read, for the views that show time: it reads `startMs` at first, the end of the capture unless given, so
- * the fake replays the events that come after it as the clock moves.
+ * the fake replays the events that come after it as the clock moves. `gateway` is the fake the store reads, for the
+ * tests that watch or fail its commands.
  */
 export async function storeOnFixtures({
   fixtures = 'wwis-demo',
@@ -95,13 +96,15 @@ export async function storeOnFixtures({
 }: { fixtures?: string | FixtureSet; storage?: ProjectStoreStorage; startMs?: number } = {}): Promise<{
   store: ProjectStore;
   now: () => number;
+  gateway: FakeDockerGateway;
 }> {
   const set = typeof fixtures === 'string' ? await loadFixtureSet(fixtures) : fixtures;
   const startedAt = Date.now();
   const now = (): number => startMs + (Date.now() - startedAt);
-  const store = createProjectStore({ gateway: new FakeDockerGateway(set, { now }), now, storage });
+  const gateway = new FakeDockerGateway(set, { now });
+  const store = createProjectStore({ gateway, now, storage });
   stores.add(store);
-  return { store, now };
+  return { store, now, gateway };
 }
 
 /** Disposes every store storeOnFixtures made: call it after each test. */
