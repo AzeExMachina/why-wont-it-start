@@ -22,6 +22,11 @@ export const RECONNECT_MIN_MS = 1000;
 export const RECONNECT_MAX_MS = 30000;
 /** A reopened stream that sends nothing is back once it has stayed open this long (FR-C1). */
 export const RECONNECT_SETTLE_MS = 2000;
+/**
+ * How often the selected project's created containers are inspected again: Docker sends no event when it fails to
+ * start one, and only its details say so (§8, "Recheck"; FR-D3, FR-D7, FR-D11).
+ */
+export const CREATED_RECHECK_MS = 2000;
 
 /** The events that ask for an inspect of their container, for what events don't carry (§8 table). */
 const REFRESHING: ReadonlySet<EventKind> = new Set<EventKind>(['create', 'start', 'die', 'health']);
@@ -165,6 +170,14 @@ interface Selection {
   timelines: ContainerTimeline[];
   findings: Finding[];
   stream?: KeptStream;
+  /** Rechecks its created containers once the backfill is done. */
+  recheckTimer?: ReturnType<typeof setInterval>;
+}
+
+/** Closes the selection's live stream and stops its rechecks (FR-C2). */
+function stopSelection(sel: Selection | undefined): void {
+  sel?.stream?.close();
+  clearInterval(sel?.recheckTimer);
 }
 
 export function createProjectStore({ gateway, now, storage }: ProjectStoreOptions): ProjectStore {
@@ -267,12 +280,21 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     return added;
   }
 
-  /** New details of some containers: they replace the old ones, and a new container joins its service. */
-  function update(items: readonly unknown[]): void {
+  /**
+   * New details of some containers: they replace the old ones, and a new container joins its service. Returns whether
+   * any of them differs from the details kept.
+   */
+  function update(items: readonly unknown[]): boolean {
+    let changed = false;
     for (const item of items) {
       const info = toContainerInfo(item);
-      if (info !== null) containers?.set(info.id, info);
+      if (info === null || containers === undefined) continue;
+      // Both come from toContainerInfo, which gives the same fields in the same order, so their JSON compares them.
+      if (JSON.stringify(containers.get(info.id)) === JSON.stringify(info)) continue;
+      containers.set(info.id, info);
+      changed = true;
     }
+    return changed;
   }
 
   // The project list (FR-P1, FR-P5): one read at a time; asked for during one, one more runs after it.
@@ -320,7 +342,8 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     emit();
   }
 
-  // Inspect refreshes after live events: one at a time, for every container asked for since the previous one began.
+  // Inspect refreshes after live events, and rechecks: one at a time. A refresh after events is for every container
+  // asked for since the previous one began.
   const refreshIds = new Set<string>();
   let refreshing = false;
 
@@ -342,6 +365,27 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
       emit();
     }
     refreshing = false;
+  }
+
+  /**
+   * Inspects the selected project's created containers again, for a start that failed without an event (§8,
+   * "Recheck"). Skipped while an inspect refresh runs. Details that are the same change nothing (FR-D11).
+   */
+  async function recheck(sel: Selection): Promise<void> {
+    if (refreshing || disposed || selection !== sel) return;
+    const ids = containersOf(projectNamed(sel.name))
+      .filter(({ status }) => status === 'created')
+      .map(({ id }) => id);
+    if (ids.length === 0) return;
+    refreshing = true;
+    const items = await attempt('inspect', () => gateway.inspect(ids));
+    if (!disposed && selection === sel && items !== undefined && update(items)) {
+      rebuild();
+      emit();
+    }
+    refreshing = false;
+    // Refreshes asked for by events meanwhile run now.
+    if (refreshIds.size > 0 && !disposed) void runRefreshes();
   }
 
   function savedProject(): string | undefined {
@@ -374,7 +418,7 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     } catch {
       // FR-P3: failing to store is silent
     }
-    selection?.stream?.close(); // FR-C2
+    stopSelection(selection); // FR-C2
     const sel: Selection = {
       name,
       untilSec: now() / 1000,
@@ -402,6 +446,7 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     sel.ready = true;
     rebuild();
     emit();
+    sel.recheckTimer = setInterval(() => void recheck(sel), CREATED_RECHECK_MS);
 
     // Live events (FR-T6), resumed from the latest kept event after an end (FR-C1).
     sel.stream = keepOpen({
@@ -423,7 +468,7 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
   function dispose(): void {
     disposed = true;
     listStream?.close();
-    selection?.stream?.close();
+    stopSelection(selection);
     listeners.clear();
   }
 
