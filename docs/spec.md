@@ -95,7 +95,7 @@ Findings carry no log lines: each finding opens the log peek of its container (F
 - **FR-D9 — Exit codes in words.** Exit codes are explained: 0 success · 1 application error · 2 misuse / usage error · 125 Docker couldn't run the container · 126 command can't be executed (permissions) · 127 command not found · 128+n, for n from 1 to 64, killed by signal n, with names for 130 (SIGINT, Ctrl+C), 134 (SIGABRT), 137 (SIGKILL: out of memory when Docker reports an out-of-memory kill, otherwise `docker kill` or stop timeout), 139 (SIGSEGV, crash), 143 (SIGTERM, normal stop). Any other code, 128 included: "exited with code N". The exact texts are in §7, "Exit codes".
 - **FR-D10 — Order.** Findings are ordered: root causes first (a finding of severity `error` is a root cause when an FR-D5 finding points to its service), then by severity (error, blocked, warning, info), then by time, oldest first.
 - **FR-D11 — Live and resolved.** Findings are recomputed when events arrive, and when Docker fails to start a container of the selected project, which it sends no event for (§13 A7; §8, "Recheck"). A finding whose trigger no longer holds moves to a collapsed "Resolved" list with the time it resolved.
-- **FR-D12 — Healthy project.** With no findings and every container ready (healthy, running without a healthcheck, or exited with code 0), show "Everything started" and the time the last service became ready.
+- **FR-D12 — Healthy project.** With no live findings (resolved ones stay in the collapsed "Resolved" list, FR-D11) and every container ready (healthy, running without a healthcheck, or exited with code 0), show "Everything started" and the time the last service became ready.
 
 ### 4.4 Logs (FR-L)
 
