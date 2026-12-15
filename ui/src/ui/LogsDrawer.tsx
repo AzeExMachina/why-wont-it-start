@@ -2,7 +2,6 @@
 // timeline row or a finding asks (§8, "Log peek"), and a button that copies them. It reads the store's snapshot and
 // sends it the intent to close (ADR-0005).
 import Alert from '@mui/material/Alert';
-import AlertTitle from '@mui/material/AlertTitle';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Drawer from '@mui/material/Drawer';
@@ -12,6 +11,7 @@ import Typography from '@mui/material/Typography';
 import { useId, useState } from 'react';
 import { LOG_PEEK_LINES, type LogPeek, type ProjectStore } from '../state/projectStore';
 import { useProjectStore } from '../state/useProjectStore';
+import { CommandErrorAlert } from './CommandErrorAlert';
 import { CloseIcon, CopyIcon } from './icons';
 
 const MONOSPACE = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
@@ -21,14 +21,7 @@ const asPrinted = (lines: readonly string[]): string => lines.map((line) => `${l
 
 /** What the peek holds: the lines, or why there are none (FR-L1, FR-C3). */
 function PeekContent({ peek }: { peek: LogPeek }) {
-  if (peek.error !== undefined) {
-    return (
-      <Alert severity="error">
-        <AlertTitle>docker logs failed</AlertTitle>
-        <Box sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{peek.error}</Box>
-      </Alert>
-    );
-  }
+  if (peek.error !== undefined) return <CommandErrorAlert command="logs" stderr={peek.error} />;
   if (peek.lines === undefined) return <Typography color="text.secondary">Reading the logs…</Typography>;
   if (peek.lines.length === 0) return <Typography color="text.secondary">No log lines.</Typography>;
   return (
