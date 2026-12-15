@@ -169,7 +169,9 @@ The reasoning behind this design is in the decision records: frontend only ([000
 - `domain/` is pure: input data in, data out, no I/O, no clock (time is passed in). This is where most tests live.
 - `docker/commands.ts` builds every command as `{ cmd, args }`. All three gateways use it, so contract tests prove the same commands the extension runs.
 - The SDK cannot chain commands or use pipes in one call, so multi-step reads (ids → inspect) are separate calls.
-- Outside Docker Desktop (no `window.ddClient`) or with `?fake=<fixture-set>` in the URL, the app uses `FakeDockerGateway`. This powers the browser e2e tests and lets the UI be developed in a normal browser.
+- Outside Docker Desktop (no `window.ddClient`) or with `?fake=<fixture-set>` in the URL, the app runs in **fake mode**: it uses `FakeDockerGateway`. This powers the browser e2e tests and lets the UI be developed in a normal browser. `docker/selectGateway.ts` chooses the gateway once, when the page loads: the fixture set that `?fake=` names, else `wwis-demo` when there is no `window.ddClient`, else `DdClientGateway` on `createDockerDesktopClient()`.
+  - In fake mode the store, the views and the fake read one clock. It reads the end of the set's capture window (`untilSec` in its `meta.json`) when the page loads, and moves with the browser's clock from there, as in the component tests: the app sees the stack as Docker answered at the end of the capture, so the findings and their order are those of the golden test (FR-D10). A set without `meta.json`, such as `empty`, uses the browser's clock.
+  - A `?fake=` that names no fixture set shows `No fixture set named "<name>". Sets: empty, wwis-demo.` in place of the app, and reads nothing.
 - Docker Desktop injects the theme options that `DockerMuiV6ThemeProvider` reads (`window.__ddMuiV6Themes`). Outside Docker Desktop, the tests and fake mode define stand-in options (MUI's default light and dark palettes) before rendering, and never overwrite injected ones ([ADR-0010](adr/0010-stand-in-docker-theme-outside-docker-desktop.md)).
 
 **Folder layout**
