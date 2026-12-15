@@ -287,7 +287,7 @@ describe('createProjectStore', () => {
       findings: [],
       connection: 'live',
       errors: [],
-      skipped: { eventLines: 0, inspectItems: 0, dependencies: 0 },
+      skipped: { eventLines: 0, inspectItems: 0, dependencies: 0, statsLines: 0 },
     });
 
     const seen: ProjectStoreSnapshot[] = [];
@@ -667,11 +667,11 @@ describe('createProjectStore', () => {
     const { store, now } = await demoStore({ fixtures });
 
     await store.start();
-    expect(store.getSnapshot().skipped).toEqual({ eventLines: 0, inspectItems: 1, dependencies: 1 });
+    expect(store.getSnapshot().skipped).toEqual({ eventLines: 0, inspectItems: 1, dependencies: 1, statsLines: 0 });
     await store.select(PROJECT);
-    expect(store.getSnapshot().skipped).toEqual({ eventLines: 1, inspectItems: 1, dependencies: 1 });
+    expect(store.getSnapshot().skipped).toEqual({ eventLines: 1, inspectItems: 1, dependencies: 1, statsLines: 0 });
     await vi.advanceTimersByTimeAsync(END_MS + 1000 - now());
-    expect(store.getSnapshot().skipped).toEqual({ eventLines: 2, inspectItems: 1, dependencies: 1 });
+    expect(store.getSnapshot().skipped).toEqual({ eventLines: 2, inspectItems: 1, dependencies: 1, statsLines: 0 });
 
     // The rest is read as usual: 9 services, and api still waits for db.
     expect(store.getSnapshot().projects).toEqual([DEMO_SUMMARY]);

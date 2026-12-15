@@ -5,6 +5,7 @@ import { backfillTimeline } from '../domain/backfill';
 import { parseEventLines } from '../domain/events';
 import { diffFindings, runRules, sortFindings } from '../domain/findings/engine';
 import { groupProjects, projectStatus, toContainerInfo } from '../domain/projects';
+import { parseStatsLine } from '../domain/stats';
 import type {
   ContainerInfo,
   ContainerTimeline,
@@ -13,6 +14,7 @@ import type {
   Finding,
   Project,
   ProjectStatus,
+  StatsSample,
 } from '../domain/types';
 
 /** Where the selected project is saved (FR-P3). */
@@ -29,6 +31,8 @@ export const RECONNECT_SETTLE_MS = 2000;
 export const CREATED_RECHECK_MS = 2000;
 /** How many of a container's last log lines the log peek reads (FR-L1). */
 export const LOG_PEEK_LINES = 50;
+/** How often the stats of the selected project's running containers are sampled while the map is shown (FR-M4). */
+export const STATS_INTERVAL_MS = 2000;
 
 /** The events that ask for an inspect of their container, for what events don't carry (§8 table). */
 const REFRESHING: ReadonlySet<EventKind> = new Set<EventKind>(['create', 'start', 'die', 'health']);
@@ -43,6 +47,11 @@ export interface LogPeek {              // FR-L1
   error?: string;                       // the stderr of a failed `logs` command (FR-C3)
 }
 
+export interface StatsPair {            // FR-M4: what the map interpolates between
+  previous?: StatsSample;               // the container's sample before `latest`; left out after its first
+  latest: StatsSample;
+}
+
 export interface ProjectStoreSnapshot {
   projects?: ProjectSummary[];          // by name; left out until the list is first read
   selected?: string;                    // the selected project's name
@@ -51,8 +60,9 @@ export interface ProjectStoreSnapshot {
   findings: Finding[];                  // live, then resolved (FR-D11)
   connection: 'live' | 'reconnecting';  // FR-C1
   errors: CommandError[];                                                       // FR-C3
-  skipped: { eventLines: number; inspectItems: number; dependencies: number };  // NFR-7
+  skipped: { eventLines: number; inspectItems: number; dependencies: number; statsLines: number };  // NFR-7
   logs?: LogPeek;                       // the open log peek; left out when none is open (FR-L1)
+  stats?: Record<string, StatsPair>;    // by container id; left out while no sample is kept (FR-M4)
 }
 
 /** Where the selected project is kept (FR-P3): window.localStorage in the app. */
@@ -78,6 +88,10 @@ export interface ProjectStore {
   showLogs(containerId: string): Promise<void>;
   /** Closes the log peek. */
   hideLogs(): void;
+  /** Samples the stats of the selected project's running containers at once, then every 2 s (FR-M4). */
+  startStats(): void;
+  /** Stops sampling the stats, and leaves them and a stats error out. */
+  stopStats(): void;
   /** Closes the streams and stops every update. */
   dispose(): void;
 }
@@ -209,6 +223,12 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
   let skippedInspectItems = 0;
   /** The open log peek (FR-L1): a new object each time it changes, so a read can tell whether it is still current. */
   let logPeek: LogPeek | undefined;
+  /** The stats sampling (FR-M4): a new object for each startStats(), so a sample can tell whether it is still current. */
+  let sampling: { timer: ReturnType<typeof setInterval> } | undefined;
+  /** A `stats` runs (NFR-3); it counts until it ends, whatever sampling it was for. */
+  let sampleRunning = false;
+  let stats: Record<string, StatsPair> | undefined;
+  let skippedStatsLines = 0;
   let snapshot = buildSnapshot();
 
   function allContainers(): ContainerInfo[] {
@@ -242,8 +262,10 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
         eventLines: skippedEventLines,
         inspectItems: skippedInspectItems,
         dependencies: allContainers().reduce((sum, { skippedDependencies = 0 }) => sum + skippedDependencies, 0),
+        statsLines: skippedStatsLines,
       },
       logs: logPeek,
+      stats,
     };
   }
 
@@ -254,6 +276,14 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     for (const listener of [...listeners]) listener();
   }
 
+  /** A command's failure replaces its error (FR-C3). */
+  function keepError(command: string, error: unknown): void {
+    // A gateway rejects with a DockerCommandError; anything else (a value a builder refuses) is shown as it is, so
+    // the store never rejects.
+    const stderr = error instanceof DockerCommandError ? error.stderr : String(error);
+    errors.set(command, { command, stderr, atMs: now() });
+  }
+
   /** Runs a command: its failure replaces the command's error, its success removes it (FR-C3). */
   async function attempt<T>(command: string, run: () => Promise<T>): Promise<T | undefined> {
     try {
@@ -261,10 +291,7 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
       if (errors.delete(command)) emit();
       return value;
     } catch (error) {
-      // A gateway rejects with a DockerCommandError; anything else (a value a builder refuses) is shown as it is, so
-      // the store never rejects.
-      const stderr = error instanceof DockerCommandError ? error.stderr : String(error);
-      errors.set(command, { command, stderr, atMs: now() });
+      keepError(command, error);
       emit();
       return undefined;
     }
@@ -439,6 +466,7 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     }
     stopSelection(selection); // FR-C2
     logPeek = undefined;
+    stats = undefined;
     const sel: Selection = {
       name,
       untilSec: now() / 1000,
@@ -514,10 +542,83 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     emit();
   }
 
+  /** The ids of the selection's running containers, in the order of its project: the ones `docker stats` reads. */
+  function runningIds(sel: Selection | undefined): string[] {
+    if (sel === undefined) return [];
+    return containersOf(projectNamed(sel.name))
+      .filter(({ status }) => status === 'running')
+      .map(({ id }) => id);
+  }
+
+  /**
+   * One stats sample of the selected project's running containers (FR-M4), skipped while one runs (NFR-3). Its lines
+   * replace `stats`, each container's latest sample becoming its previous one. A sample that ends after stopStats(),
+   * select or dispose() is dropped.
+   */
+  async function sample(): Promise<void> {
+    const current = sampling;
+    const sel = selection;
+    if (disposed || current === undefined || sampleRunning) return;
+    const ids = runningIds(sel);
+    if (ids.length === 0) {
+      // No command runs, and nothing is sampled.
+      if (stats !== undefined) {
+        stats = undefined;
+        emit();
+      }
+      return;
+    }
+    sampleRunning = true;
+    const answer = await gateway.stats(ids).then(
+      (lines) => ({ lines }),
+      (error: unknown) => ({ error }),
+    );
+    sampleRunning = false;
+    if (disposed || sampling !== current || selection !== sel) return;
+    if ('error' in answer) {
+      keepError('stats', answer.error); // the samples stay
+      emit();
+      return;
+    }
+    errors.delete('stats');
+    const atMs = now();
+    const next: Record<string, StatsPair> = {};
+    for (const line of answer.lines) {
+      const latest = parseStatsLine(line, atMs);
+      if (latest === null) {
+        skippedStatsLines += 1; // NFR-7
+        continue;
+      }
+      const previous = stats?.[latest.containerId]?.latest;
+      next[latest.containerId] = previous === undefined ? { latest } : { previous, latest };
+    }
+    stats = Object.keys(next).length === 0 ? undefined : next;
+    emit();
+  }
+
+  function startStats(): void {
+    if (disposed || sampling !== undefined) return;
+    sampling = { timer: setInterval(() => void sample(), STATS_INTERVAL_MS) };
+    void sample();
+  }
+
+  function stopStats(): void {
+    if (sampling === undefined) return;
+    clearInterval(sampling.timer);
+    sampling = undefined;
+    // Nothing shows the stats any more, nor their error.
+    const hadError = errors.delete('stats');
+    if (stats === undefined && !hadError) return;
+    stats = undefined;
+    emit();
+  }
+
   function dispose(): void {
     disposed = true;
     listStream?.close();
     stopSelection(selection);
+    clearInterval(sampling?.timer);
+    sampling = undefined;
     listeners.clear();
   }
 
@@ -533,6 +634,8 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     select,
     showLogs,
     hideLogs,
+    startStats,
+    stopStats,
     dispose,
   };
 }

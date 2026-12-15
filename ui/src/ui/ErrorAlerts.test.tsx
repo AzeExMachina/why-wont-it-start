@@ -190,12 +190,15 @@ describe('ErrorAlerts', () => {
     vi.useFakeTimers();
     // A bad event line in the past window and another one live, 1 s after the capture; an inspect item of the project
     // that can't be read; a depends_on entry on api with an unknown condition.
-    const { store, now } = await storeOnFixtures({ fixtures: await withBadInput(), storage: memoryStorage(PROJECT) });
+    const { store, now, gateway } = await storeOnFixtures({
+      fixtures: await withBadInput(),
+      storage: memoryStorage(PROJECT),
+    });
     await store.start();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<App store={store} now={now} />);
     await wait(0);
-    expect(store.getSnapshot().skipped).toEqual({ eventLines: 1, inspectItems: 1, dependencies: 1 });
+    expect(store.getSnapshot().skipped).toEqual({ eventLines: 1, inspectItems: 1, dependencies: 1, statsLines: 0 });
 
     // The panel is hidden at first.
     const toggle = debugToggle();
@@ -209,6 +212,7 @@ describe('ErrorAlerts', () => {
       ['Skipped event lines', '1'],
       ['Skipped inspect items', '1'],
       ['Skipped dependencies', '1'],
+      ['Skipped stats lines', '0'],
     ]);
 
     // The counts follow the store: the bad live line adds one.
@@ -218,6 +222,19 @@ describe('ErrorAlerts', () => {
       ['Skipped event lines', '2'],
       ['Skipped inspect items', '1'],
       ['Skipped dependencies', '1'],
+      ['Skipped stats lines', '0'],
+    ]);
+
+    // A stats sample (the store runs them while the map is shown) adds one for each line that gives no sample.
+    vi.spyOn(gateway, 'stats').mockResolvedValue(['Error: not JSON']);
+    act(() => store.startStats());
+    await wait(0);
+    act(() => store.stopStats());
+    expect(countsIn(controlledBy(toggle))).toEqual([
+      ['Skipped event lines', '2'],
+      ['Skipped inspect items', '1'],
+      ['Skipped dependencies', '1'],
+      ['Skipped stats lines', '1'],
     ]);
     // The rest is read as usual.
     expectProjectShown();
@@ -245,7 +262,7 @@ describe('ErrorAlerts', () => {
     await wait(CREATED_RECHECK_MS);
     await user.click(debugToggle());
     expect(alerts()).toHaveLength(2);
-    expect(countsIn(controlledBy(debugToggle()))).toHaveLength(3);
+    expect(countsIn(controlledBy(debugToggle()))).toHaveLength(4);
 
     // axe waits on real timers.
     vi.useRealTimers();
