@@ -80,6 +80,54 @@ export async function withEventsLostBefore(fromMs: number): Promise<FixtureSet> 
   return { ...set, events: `${kept.join('\n')}\n` };
 }
 
+/** The id of the inspect item that withBadInput adds. */
+const BROKEN_ID = '0e'.repeat(32);
+
+/** One line of `docker events --format {{json .}}` (spec §13 A9): the fields withBadInput reads or changes. */
+interface EventJson {
+  Action: string;
+  Actor: { ID?: string; Attributes: Record<string, string> };
+  time: number;
+  timeNano: number;
+}
+
+/**
+ * The wwis-demo set with input the store skips and counts (NFR-7), in memory only: worker's start event without the
+ * Actor.ID that parseEventLine needs, at its own time (a past line) and again 1 s after the capture (a live line); an
+ * inspect item of the project without Created, which gives no ContainerInfo; and on api a depends_on entry with an
+ * unknown condition. The fake still replays the lines, since they keep their labels and times.
+ */
+export async function withBadInput(): Promise<FixtureSet> {
+  const set = await loadFixtureSet('wwis-demo');
+  const workerStart = set.events
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => JSON.parse(line) as EventJson)
+    .find(({ Action, Actor }) => Action === 'start' && Actor.Attributes.name === 'wwis-demo-worker-1');
+  if (workerStart === undefined) throw new Error('the capture has no start event of wwis-demo-worker-1');
+  const withoutId = (event: EventJson): string => JSON.stringify({ ...event, Actor: { Attributes: event.Actor.Attributes } });
+  const liveNano = (END_MS + 1000) * 1e6;
+  const badPast = withoutId(workerStart);
+  const badLive = withoutId({ ...workerStart, timeNano: liveNano, time: Math.floor(liveNano / 1e9) });
+
+  const items = JSON.parse(set.inspect) as (InspectJson & { Created?: string })[];
+  const cache = items.find((item) => item.Name === '/wwis-demo-cache-1');
+  const api = items.find((item) => item.Name === '/wwis-demo-api-1');
+  if (cache === undefined || api === undefined) throw new Error('the capture has no cache or api container');
+  const broken = JSON.parse(JSON.stringify(cache)) as InspectJson & { Created?: string };
+  broken.Id = BROKEN_ID;
+  broken.Name = '/wwis-demo-broken-1';
+  delete broken.Created;
+  api.Config.Labels['com.docker.compose.depends_on'] = 'db:service_healthy:false,cache:service_sometimes:false';
+
+  return {
+    ...set,
+    ids: `${set.ids.trimEnd()}\n${BROKEN_ID}\n`,
+    inspect: JSON.stringify([...items, broken]),
+    events: `${set.events.trimEnd()}\n${badPast}\n${badLive}\n`,
+  };
+}
+
 const stores = new Set<ProjectStore>();
 
 /**
