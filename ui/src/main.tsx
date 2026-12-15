@@ -1,9 +1,9 @@
-import { createDockerDesktopClient } from '@docker/extension-api-client';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { DdClientGateway } from './docker/ddClientGateway';
+import { selectGateway } from './docker/selectGateway';
 import { createProjectStore, type ProjectStoreStorage } from './state/projectStore';
+import { defineStandInTheme } from './ui/standInTheme';
 
 // localStorage is read inside each call, so a page where even reading it throws is handled where the store already
 // ignores storage errors (FR-P3).
@@ -12,17 +12,24 @@ const storage: ProjectStoreStorage = {
   setItem: (key, value) => window.localStorage.setItem(key, value),
 };
 
-// The store and the timeline read the same clock.
-const now = (): number => Date.now();
-const store = createProjectStore({
-  gateway: new DdClientGateway(createDockerDesktopClient()),
-  now,
-  storage,
-});
-void store.start();
+// Outside Docker Desktop nothing injects the theme options, so the stand-in comes first (ADR-0010).
+defineStandInTheme();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App store={store} now={now} />
-  </StrictMode>,
+const root = createRoot(document.getElementById('root')!);
+
+// Docker Desktop's gateway, or the fake one in fake mode (spec §6). The store and the views read the same clock.
+selectGateway().then(
+  ({ gateway, now }) => {
+    const store = createProjectStore({ gateway, now, storage });
+    void store.start();
+    root.render(
+      <StrictMode>
+        <App store={store} now={now} />
+      </StrictMode>,
+    );
+  },
+  (error: unknown) => {
+    // A ?fake= that names no fixture set: its message, in place of the app.
+    root.render(<p role="alert">{error instanceof Error ? error.message : String(error)}</p>);
+  },
 );

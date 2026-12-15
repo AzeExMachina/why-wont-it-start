@@ -37,6 +37,8 @@ export interface FixtureSet {
   stats: string;
   /** logs/*.txt, by file name, such as worker-1.txt */
   logs: Record<string, string>;
+  /** meta.json, with the capture window; left out for a set without one (empty). */
+  meta?: string;
 }
 
 export interface FakeGatewayOptions {
@@ -50,9 +52,17 @@ const FIXTURE_FILES = import.meta.glob<string>(['../test/fixtures/*/*.{txt,json,
   import: 'default',
 });
 
+const FIXTURES_DIR = '../test/fixtures/';
+
+/** The names of the fixture sets, the folders in ui/src/test/fixtures/, by name. */
+export function fixtureSetNames(): string[] {
+  const names = Object.keys(FIXTURE_FILES).map((path) => path.slice(FIXTURES_DIR.length).split('/')[0]);
+  return [...new Set(names)].sort();
+}
+
 /** Reads the fixture set in ui/src/test/fixtures/<name>/. */
 export async function loadFixtureSet(name: string): Promise<FixtureSet> {
-  const dir = `../test/fixtures/${name}/`;
+  const dir = `${FIXTURES_DIR}${name}/`;
   const read = (file: string): Promise<string> => {
     const load = FIXTURE_FILES[dir + file];
     if (load === undefined) throw new Error(`the fixture set ${JSON.stringify(name)} has no ${file}`);
@@ -61,14 +71,23 @@ export async function loadFixtureSet(name: string): Promise<FixtureSet> {
   const logFiles = Object.keys(FIXTURE_FILES)
     .filter((path) => path.startsWith(`${dir}logs/`))
     .map((path) => path.slice(`${dir}logs/`.length));
-  const [ids, inspect, events, stats, ...logs] = await Promise.all([
+  const hasMeta = dir + 'meta.json' in FIXTURE_FILES;
+  const [ids, inspect, events, stats, meta, ...logs] = await Promise.all([
     read('ids.txt'),
     read('inspect.json'),
     read('events.jsonl'),
     read('stats.jsonl'),
+    hasMeta ? read('meta.json') : undefined,
     ...logFiles.map((file) => read(`logs/${file}`)),
   ]);
-  return { ids, inspect, events, stats, logs: Object.fromEntries(logFiles.map((file, i) => [file, logs[i]])) };
+  return {
+    ids,
+    inspect,
+    events,
+    stats,
+    logs: Object.fromEntries(logFiles.map((file, i) => [file, logs[i]])),
+    ...(meta === undefined ? {} : { meta }),
+  };
 }
 
 const nonBlank = (text: string): string[] => text.split('\n').filter((line) => line !== '');
