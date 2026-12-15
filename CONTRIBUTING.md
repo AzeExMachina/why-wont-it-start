@@ -107,5 +107,6 @@ Then tag `v<version>`, create the GitHub release with the changelog entry, and c
 | `docker events` or `docker stats` rejects `--format json` | The Docker CLI is older than 23.0, which added `--format json` ([ADR-0011](docs/adr/0011-ask-docker-for-json-with-format-json.md)): update Docker Desktop. |
 | `npm ci` fails in `docker build` | `ui/package-lock.json` is missing or out of date: run `npm install` in `ui/` and commit the lock file. |
 | `hog` isn't killed in the demo | Check that `mem_limit` and `memswap_limit` are both 16m; lower them if needed and update spec §10. |
+| Contract tests sometimes find FR-D7 for `hog` instead of FR-D4 | Docker Engine with the `systemd` cgroup driver loses some out-of-memory kills (spec §13 A12). Run the tests on Docker Desktop, or set `"exec-opts": ["native.cgroupdriver=cgroupfs"]` in `/etc/docker/daemon.json` and restart Docker, as CI does. |
 | Changes don't appear in Docker Desktop | Rebuild the image and run `docker extension update …`, or use hot reload. |
 | Contract tests are skipped | Docker isn't reachable from the terminal, or the demo stack isn't running. |
