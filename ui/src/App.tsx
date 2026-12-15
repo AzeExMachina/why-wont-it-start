@@ -1,20 +1,69 @@
+// The app shell (spec §6): the header and the project picker, then, once a project is chosen, the Timeline and Map
+// tabs beside the findings. Components read the project store's snapshot and select through it (ADR-0005); whatever
+// renders App creates and starts the store.
 import { DockerMuiV6ThemeProvider } from '@docker/docker-mui-theme';
 import Box from '@mui/material/Box';
 import CssBaseline from '@mui/material/CssBaseline';
+import Stack from '@mui/material/Stack';
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
+import { useId, useState } from 'react';
+import type { ProjectStore } from './state/projectStore';
+import { useProjectStore } from './state/useProjectStore';
+import { Header } from './ui/Header';
+import { ProjectPicker } from './ui/ProjectPicker';
 
-export default function App() {
+const VIEWS = [
+  { value: 'timeline', label: 'Timeline' },
+  { value: 'map', label: 'Map' },
+] as const;
+
+type View = (typeof VIEWS)[number]['value'];
+
+/** The chosen project: the Timeline and Map tabs, and the findings beside them. */
+function Workspace() {
+  const [view, setView] = useState<View>('timeline');
+  const id = useId();
+  const tabId = (value: View): string => `${id}-tab-${value}`;
+  const panelId = (value: View): string => `${id}-panel-${value}`;
+  const findingsId = `${id}-findings`;
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: 3, alignItems: 'stretch' }}>
+      <Box sx={{ flex: 2, minWidth: 0 }}>
+        <Tabs value={view} onChange={(_, value: View) => setView(value)}>
+          {VIEWS.map(({ value, label }) => (
+            <Tab key={value} value={value} label={label} id={tabId(value)} aria-controls={panelId(value)} />
+          ))}
+        </Tabs>
+        {/* Every panel stays in the page for its tab's aria-controls; only the shown one is filled. */}
+        {VIEWS.map(({ value }) => (
+          <Box key={value} role="tabpanel" id={panelId(value)} aria-labelledby={tabId(value)} hidden={view !== value} />
+        ))}
+      </Box>
+      <Box component="section" aria-labelledby={findingsId} sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="h6" component="h2" id={findingsId}>
+          Findings
+        </Typography>
+      </Box>
+    </Box>
+  );
+}
+
+export default function App({ store }: { store: ProjectStore }) {
+  const { projects, selected } = useProjectStore(store);
+  const choosing = selected === undefined && projects !== undefined && projects.length > 0;
+
   return (
     <DockerMuiV6ThemeProvider>
       <CssBaseline />
-      <Box component="header">
-        <Typography variant="h3" component="h1">
-          Why won't it start?
-        </Typography>
-        <Typography variant="body1" color="text.secondary">
-          See how your compose stack came up, and why parts of it didn't.
-        </Typography>
-      </Box>
+      <Stack spacing={3}>
+        <Header />
+        <ProjectPicker store={store} />
+        {choosing && <Typography color="text.secondary">Choose a project to see how it started.</Typography>}
+        {selected !== undefined && <Workspace />}
+      </Stack>
     </DockerMuiV6ThemeProvider>
   );
 }
