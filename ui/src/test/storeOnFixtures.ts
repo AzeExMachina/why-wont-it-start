@@ -68,6 +68,56 @@ export function withSecondCache(): Promise<FixtureSet> {
   });
 }
 
+/** One line of `docker events --format {{json .}}` (spec §13 A9): the fields withCacheScaledTo changes. */
+interface EventLineJson {
+  Actor: { ID: string; Attributes: Record<string, string> };
+  timeNano: number;
+}
+
+/**
+ * The wwis-demo set with cache scaled to `count` containers, for the performance checks (NFR-3): copies of
+ * wwis-demo-cache-1 numbered 2 to `count`, each with a copy of its events, at the same times (in memory only).
+ */
+export async function withCacheScaledTo(count: number): Promise<FixtureSet> {
+  const set = await loadFixtureSet('wwis-demo');
+  const items = JSON.parse(set.inspect) as InspectJson[];
+  const cache = items.find((item) => item.Name === '/wwis-demo-cache-1');
+  if (cache === undefined) throw new Error('the capture has no container named wwis-demo-cache-1');
+  const lines = set.events.split('\n').filter((line) => line !== '');
+  const cacheLines = lines.filter((line) => (JSON.parse(line) as EventLineJson).Actor.ID === cache.Id);
+
+  const ids: string[] = [];
+  const copies: InspectJson[] = [];
+  const copiedLines: string[] = [];
+  for (let number = 2; number <= count; number++) {
+    const id = '0c'.repeat(31) + number.toString(16).padStart(2, '0');
+    const name = `wwis-demo-cache-${number}`;
+    const copy = JSON.parse(JSON.stringify(cache)) as InspectJson;
+    copy.Id = id;
+    copy.Name = `/${name}`;
+    copy.Config.Labels['com.docker.compose.container-number'] = String(number);
+    ids.push(id);
+    copies.push(copy);
+    for (const line of cacheLines) {
+      const event = JSON.parse(line) as EventLineJson;
+      event.Actor.ID = id;
+      event.Actor.Attributes.name = name;
+      event.Actor.Attributes['com.docker.compose.container-number'] = String(number);
+      copiedLines.push(JSON.stringify(event));
+    }
+  }
+  // Docker writes events in time order; the copies keep that order (a stable sort keeps the capture's own order).
+  const events = [...lines, ...copiedLines].sort(
+    (a, b) => (JSON.parse(a) as EventLineJson).timeNano - (JSON.parse(b) as EventLineJson).timeNano,
+  );
+  return {
+    ...set,
+    ids: `${set.ids.trimEnd()}\n${ids.join('\n')}\n`,
+    inspect: JSON.stringify([...items, ...copies]),
+    events: `${events.join('\n')}\n`,
+  };
+}
+
 /**
  * The wwis-demo set as a daemon gives it once it has lost the events before `fromMs` (spec §13 A4): the lines of
  * events.jsonl from that time on (in memory only).

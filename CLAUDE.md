@@ -26,7 +26,7 @@ Instructions for Claude Code in this repository: "Why Won't It Start?", a Docker
 - The UI uses MUI v6 inside `DockerMuiV6ThemeProvider`. Status is never shown by colour alone.
 
 ## Commands (run in `ui/`)
-`npm test` · `npm run test:watch` · `npm run coverage` · `npm run test:contract` · `npm run e2e` · `npm run typecheck` · `npm run lint` · `npm run build` · `npm run dev`
+`npm test` · `npm run test:watch` · `npm run coverage` · `npm run bench` · `npm run test:contract` · `npm run e2e` · `npm run typecheck` · `npm run lint` · `npm run build` · `npm run dev`
 
 ## Environment
 Windows, PowerShell, Docker Desktop. Give shell commands in PowerShell syntax.
