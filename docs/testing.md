@@ -86,7 +86,7 @@ NFR-3 is checked before each release with `demo/many.yaml` (50 containers):
 3. Record 10 s in the Performance panel on the Timeline tab and 10 s on the Map tab.
 4. Pass: about 60 fps, no long tasks over 50 ms after the first load, scripting under 8 ms per frame.
 
-A function found to be slow gets a `vitest bench` benchmark that stays in the repository.
+A function found to be slow gets a `vitest bench` benchmark that stays in the repository (`*.bench.ts(x)`, run with `npm run bench`). `TimelineView.bench.tsx` times a clock tick of the timeline with cache scaled to 50 containers: jsdom lays nothing out, so its times compare versions of the code, not Docker Desktop's.
 
 ## Manual acceptance
 
@@ -129,6 +129,7 @@ All run in `ui/`.
 | `npm test` | unit and component tests |
 | `npm run test:watch` | the same, re-running on change |
 | `npm run coverage` | tests with coverage thresholds |
+| `npm run bench` | the benchmarks (`*.bench.ts(x)`) |
 | `npm run test:contract` | contract tests against real Docker; they recreate the demo stack (about 1.5 min) |
 | `npm run e2e` | Playwright browser tests (first run: `npx playwright install chromium`) |
 | `npm run typecheck` · `npm run lint` | static checks |
@@ -144,7 +145,7 @@ All run in `ui/`.
 | FR-M1–FR-M6 | `stats.test.ts`, `layout.test.ts`, `useStatsSampler.test.ts`, `MapView.test.tsx`, `TimelineView.test.tsx` |
 | FR-C1–FR-C3 | `ddClientGateway.test.ts`, `projectStore.test.ts`, `ReconnectBanner.test.tsx`, `ErrorAlerts.test.tsx` |
 | NFR-1, NFR-2 | `commands.test.ts`, `privacy.test.ts` |
-| NFR-3 | `useStatsSampler.test.ts`, the performance check above |
+| NFR-3 | `useStatsSampler.test.ts`, `TimelineView.test.tsx`, `TimelineView.bench.tsx`, the performance check above |
 | NFR-4 | axe checks in component tests, `keyboard.spec.ts` |
 | NFR-5 | contract tests on Windows and Linux CI, multi-arch image |
 | NFR-6 | coverage thresholds |

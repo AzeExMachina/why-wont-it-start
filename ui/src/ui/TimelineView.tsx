@@ -2,6 +2,11 @@
 // on one time axis that runs to now, drawn with DOM elements, and a button that opens its log peek (FR-L1). The service
 // selected on the map is marked as current (FR-M5). A toggle shows the same data as a table (FR-T8). It reads the
 // project store's snapshot (ADR-0005) and the clock the store reads.
+//
+// The clock moves the window every second (FR-T4), but a row changes only when its events, its notes or what is in the
+// window do (NFR-3): the chart gives the window to the browser as CSS custom properties, each span and marker carries
+// its own times the same way, and the browser places them. A tick renders the axis and the rows whose text or content
+// changes, not every span and marker.
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import { alpha, type Theme } from '@mui/material/styles';
@@ -9,7 +14,18 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import type { ContainerInfo, ContainerTimeline, EventKind, PhaseSpan, Project, Service } from '../domain/types';
 import type { ProjectStore } from '../state/projectStore';
 import { useProjectStore } from '../state/useProjectStore';
@@ -45,17 +61,16 @@ const ZOOMS = [
 type Zoom = (typeof ZOOMS)[number]['value'];
 type View = 'chart' | 'table';
 
-/** The time window shown, and where a time sits in it, in percent of the track's width (FR-T4). */
+/** The time window shown (FR-T4). */
 interface TimeWindow {
   fromMs: number;
   toMs: number;
-  at(ms: number): number;
+  widthMs: number;
 }
 
 function timeWindow(fromMs: number, toMs: number): TimeWindow {
   // Docker's clock and the browser's can differ: a window that would be empty still gets a width.
-  const widthMs = Math.max(toMs - fromMs, 1);
-  return { fromMs, toMs, at: (ms) => ((ms - fromMs) / widthMs) * 100 };
+  return { fromMs, toMs, widthMs: Math.max(toMs - fromMs, 1) };
 }
 
 /** The clock's time, read again every TICK_MS so that what depends on now moves with it. */
@@ -66,6 +81,58 @@ function useNow(now: () => number): number {
     return () => clearInterval(timer);
   }, [now]);
   return nowMs;
+}
+
+/** What the rows read of the clock: its time and the window it gives (FR-T4). The chart provides it at each tick. */
+interface Clock {
+  nowMs: number;
+  range: TimeWindow;
+}
+
+const ClockContext = createContext<Clock | undefined>(undefined);
+
+// ---- The time scale, in CSS (FR-T2–FR-T4, NFR-3) ------------------------------------------------------------------
+//
+// Times are in seconds since the project's start (its earliest container creation), the origin. The chart sets where
+// the window starts and how wide it is; a span sets when it starts and, once it has ended, when it ended; a marker sets
+// its time. A position is the share of the window's width from its start, and a span is cut at the edges of the window.
+
+const WINDOW_FROM = '--wwis-window-from';
+const WINDOW_WIDTH = '--wwis-window-width';
+const AT = '--wwis-at';
+const UNTIL = '--wwis-until';
+
+/** Where `time` (a CSS expression in seconds since the origin) sits in the window, in percent of the track's width. */
+const position = (time: string): string => `(${time} - var(${WINDOW_FROM})) / var(${WINDOW_WIDTH}) * 100%`;
+/** A span from its start to its end, or to the window's end while it is open, cut at the edges of the window. */
+const SPAN_PLACE = {
+  left: `max(0%, ${position(`var(${AT})`)})`,
+  right: `max(0%, 100% - ${position(`var(${UNTIL}, var(${WINDOW_FROM}) + var(${WINDOW_WIDTH}))`)})`,
+};
+const MARKER_LEFT = `calc(${position(`var(${AT})`)})`;
+
+const seconds = (ms: number, originMs: number): number => (ms - originMs) / 1000;
+
+/** Inline CSS custom properties, which React sets as they are. */
+const customProperties = (values: Record<`--${string}`, number>): CSSProperties => values as CSSProperties;
+
+/**
+ * Whether two sets of props are the same, an array being the same as another with the same items: what the rows
+ * compare to render again only when what they show changes (NFR-3).
+ */
+function sameProps<P extends object>(a: P, b: P): boolean {
+  const keys = Object.keys(a) as (keyof P)[];
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => {
+      const x = a[key];
+      const y = b[key];
+      return (
+        Object.is(x, y) ||
+        (Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((item, i) => Object.is(item, y[i])))
+      );
+    })
+  );
 }
 
 // ---- Colours: each phase (phaseColour.ts) and event has one, and always a text too (FR-T2, NFR-4) -----------------
@@ -110,18 +177,22 @@ function Axis({ range }: { range: TimeWindow }) {
   );
 }
 
-/** One span of a row, cut at the edges of the window (FR-T2, FR-T5). */
-function Span({ span, range, nowMs }: { span: PhaseSpan; range: TimeWindow; nowMs: number }) {
-  const left = range.at(Math.max(span.fromMs, range.fromMs));
-  const right = range.at(Math.min(span.toMs ?? nowMs, range.toMs));
+/** One span of a row, which the browser places on the time scale and cuts at the edges of the window (FR-T2, FR-T5). */
+function Span({ span, originMs }: { span: PhaseSpan; originMs: number }) {
+  const times = customProperties(
+    span.toMs === undefined
+      ? { [AT]: seconds(span.fromMs, originMs) }
+      : { [AT]: seconds(span.fromMs, originMs), [UNTIL]: seconds(span.toMs, originMs) },
+  );
   return (
     <Box
       component="li"
-      style={{ left: `${left}%`, width: `${right - left}%` }}
+      style={times}
       sx={(theme) => {
         const colour = phaseColour(theme, span.phase);
         return {
           position: 'absolute',
+          ...SPAN_PLACE,
           top: 2,
           bottom: 2,
           boxSizing: 'border-box',
@@ -146,7 +217,7 @@ function Span({ span, range, nowMs }: { span: PhaseSpan; range: TimeWindow; nowM
 }
 
 /** One event of a row: a button that shows its time and details on hover or keyboard focus (FR-T3). */
-function MarkerButton({ marker, left }: { marker: Marker; left: number }) {
+function MarkerButton({ marker, originMs }: { marker: Marker; originMs: number }) {
   const { event, label, details } = marker;
   const round = event.kind === 'start' || event.kind === 'restart';
   const title = (
@@ -163,9 +234,10 @@ function MarkerButton({ marker, left }: { marker: Marker; left: number }) {
         component="button"
         type="button"
         aria-label={label}
-        style={{ left: `${left}%` }}
+        style={customProperties({ [AT]: seconds(event.timeMs, originMs) })}
         sx={(theme) => ({
           position: 'absolute',
+          left: MARKER_LEFT,
           top: '50%',
           width: 12,
           height: 12,
@@ -185,48 +257,54 @@ function MarkerButton({ marker, left }: { marker: Marker; left: number }) {
   );
 }
 
+interface TrackProps {
+  /** The spans and markers in the window, in time order (FR-T4). */
+  spans: readonly PhaseSpan[];
+  markers: readonly Marker[];
+  /** The time the scale counts from: the project's start. */
+  originMs: number;
+}
+
 /** A row's track: its spans and markers in the window, on the shared time scale (FR-T2, FR-T3, NFR-3). */
-function Track({ timeline, range, nowMs }: { timeline?: ContainerTimeline; range: TimeWindow; nowMs: number }) {
-  const spans = (timeline?.spans ?? []).filter(
-    (span) => (span.toMs ?? nowMs) > range.fromMs && span.fromMs < range.toMs,
-  );
-  const markers = (timeline === undefined ? [] : markersOf(timeline)).filter(
-    ({ event }) => event.timeMs >= range.fromMs && event.timeMs <= range.toMs,
-  );
+const Track = memo(function Track({ spans, markers, originMs }: TrackProps) {
   const layer = { position: 'absolute', inset: 0, m: 0, p: 0, listStyle: 'none' } as const;
   return (
     <Box sx={{ position: 'relative', height: TRACK_HEIGHT }}>
       <Box component="ol" aria-label="Phases" sx={layer}>
         {spans.map((span) => (
-          <Span key={`${span.phase}-${span.fromMs}`} span={span} range={range} nowMs={nowMs} />
+          <Span key={`${span.phase}-${span.fromMs}`} span={span} originMs={originMs} />
         ))}
       </Box>
       <Box component="ul" aria-label="Events" sx={{ ...layer, pointerEvents: 'none' }}>
         {markers.map((marker, i) => (
           <li key={i}>
-            <MarkerButton marker={marker} left={range.at(marker.event.timeMs)} />
+            <MarkerButton marker={marker} originMs={originMs} />
           </li>
         ))}
       </Box>
     </Box>
   );
-}
+}, sameProps);
 
-interface ContainerRowProps {
+/** Opens the log peek of the container with this id (FR-L1). */
+type ShowLogs = (containerId: string) => void;
+
+interface RowProps extends TrackProps {
   /** The row's name: the service's, with the container's number when the service is scaled (FR-T1). */
   name: string;
-  /** What the row shows of its name. */
-  label: ReactNode;
-  timeline?: ContainerTimeline;
-  range: TimeWindow;
-  nowMs: number;
-  /** Opens the container's log peek (FR-L1). */
-  onShowLogs: () => void;
+  /** The service's name, which the row shows when the service isn't scaled, with this id for its entry's name. */
+  service: string;
+  nameId: string;
+  /** The container's number, which the row shows when the service is scaled (FR-T1). */
+  number?: number;
+  /** What the row says beside its name: durations and restarts (FR-T7, FR-T9). */
+  notes: readonly string[];
+  containerId: string;
+  showLogs: ShowLogs;
 }
 
 /** A container's row: its name, durations and restarts, its logs button, then its track (FR-T1, FR-T7, FR-T9, FR-L1). */
-function ContainerRow({ name, label, timeline, range, nowMs, onShowLogs }: ContainerRowProps) {
-  const notes = timeline === undefined ? [] : rowNotes(timeline, nowMs);
+const Row = memo(function Row({ name, service, nameId, number, notes, containerId, showLogs, ...track }: RowProps) {
   return (
     <Box
       role="group"
@@ -235,32 +313,79 @@ function ContainerRow({ name, label, timeline, range, nowMs, onShowLogs }: Conta
     >
       <Box sx={{ minWidth: 0 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-          <Box sx={{ minWidth: 0 }}>{label}</Box>
-          <LogsButton name={name} onClick={onShowLogs} />
+          <Box sx={{ minWidth: 0 }}>
+            {number === undefined ? (
+              <ServiceName id={nameId} service={service} />
+            ) : (
+              <Typography variant="body2">{`#${number}`}</Typography>
+            )}
+          </Box>
+          <LogsButton name={name} onClick={() => showLogs(containerId)} />
         </Stack>
-        {notes.map((note) => (
-          <Typography key={note} variant="caption" component="div" color="text.secondary">
+        {notes.map((note, i) => (
+          <Typography key={i} variant="caption" component="div" color="text.secondary">
             {note}
           </Typography>
         ))}
       </Box>
-      <Track timeline={timeline} range={range} nowMs={nowMs} />
+      <Track {...track} />
     </Box>
+  );
+}, sameProps);
+
+const NONE: readonly never[] = [];
+
+/**
+ * A container's row as the clock moves (FR-T4, FR-T7): what of it is in the window, and its notes, read again at each
+ * tick. The row itself renders again only when they change.
+ */
+function ContainerRow({ container, service, nameId, scaled, timeline, originMs, showLogs }: {
+  container: ContainerInfo;
+  service: string;
+  nameId: string;
+  scaled: boolean;
+  timeline?: ContainerTimeline;
+  originMs: number;
+  showLogs: ShowLogs;
+}) {
+  const clock = useContext(ClockContext);
+  const markers = useMemo(() => (timeline === undefined ? [] : markersOf(timeline)), [timeline]);
+  if (clock === undefined) throw new Error('a timeline row needs the chart around it');
+  const { nowMs, range } = clock;
+  return (
+    <Row
+      name={scaled ? `${service} #${container.number}` : service}
+      service={service}
+      nameId={nameId}
+      {...(scaled ? { number: container.number } : {})}
+      notes={timeline === undefined ? NONE : rowNotes(timeline, nowMs)}
+      spans={(timeline?.spans ?? NONE).filter((span) => (span.toMs ?? nowMs) > range.fromMs && span.fromMs < range.toMs)}
+      markers={markers.filter(({ event }) => event.timeMs >= range.fromMs && event.timeMs <= range.toMs)}
+      originMs={originMs}
+      containerId={container.id}
+      showLogs={showLogs}
+    />
   );
 }
 
-/** Opens the log peek of the container with this id (FR-L1). */
-type ShowLogs = (containerId: string) => void;
+/** A service's name, which names its entry (FR-T1). */
+function ServiceName({ id, service }: { id: string; service: string }) {
+  return (
+    <Typography id={id} variant="body2" sx={{ fontWeight: 600 }}>
+      {service}
+    </Typography>
+  );
+}
 
 /**
  * A service's entry: one row, or one sub-row per container when it is scaled (FR-T1). The current one, the service
- * selected on the map, is highlighted and scrolled into view (FR-M5).
+ * selected on the map, is highlighted and scrolled into view (FR-M5). It renders again only when the store's data or
+ * the selection change: its rows follow the clock themselves.
  */
-function ServiceEntry({ service, timelines, range, nowMs, showLogs, current }: {
+const ServiceEntry = memo(function ServiceEntry({ service, timelines, originMs, showLogs, current }: {
   service: Service;
   timelines: readonly ContainerTimeline[];
-  range: TimeWindow;
-  nowMs: number;
+  originMs: number;
   showLogs: ShowLogs;
   current: boolean;
 }) {
@@ -270,11 +395,6 @@ function ServiceEntry({ service, timelines, range, nowMs, showLogs, current }: {
     if (current) entry.current?.scrollIntoView({ block: 'nearest' });
   }, [current]);
   const scaled = service.containers.length > 1;
-  const name = (
-    <Typography id={nameId} variant="body2" sx={{ fontWeight: 600 }}>
-      {service.name}
-    </Typography>
-  );
   const timelineOf = (container: ContainerInfo) => timelines.find(({ containerId }) => containerId === container.id);
   return (
     <Box
@@ -284,47 +404,65 @@ function ServiceEntry({ service, timelines, range, nowMs, showLogs, current }: {
       aria-current={current ? 'true' : undefined}
       sx={{ borderTop: 1, borderColor: 'divider', py: 0.5, bgcolor: current ? 'action.selected' : undefined }}
     >
-      {scaled && name}
+      {scaled && <ServiceName id={nameId} service={service.name} />}
       {service.containers.map((container) => (
         <ContainerRow
           key={container.id}
-          name={scaled ? `${service.name} #${container.number}` : service.name}
-          label={scaled ? <Typography variant="body2">{`#${container.number}`}</Typography> : name}
+          container={container}
+          service={service.name}
+          nameId={nameId}
+          scaled={scaled}
           timeline={timelineOf(container)}
-          range={range}
-          nowMs={nowMs}
-          onShowLogs={() => showLogs(container.id)}
+          originMs={originMs}
+          showLogs={showLogs}
         />
       ))}
     </Box>
   );
-}
+});
 
-function Chart({ project, timelines, range, nowMs, showLogs, selectedService }: {
+/** The chart: the axis and the services' entries, in the window the zoom and the clock give (FR-T4). */
+function Chart({ project, timelines, zoom, now, showLogs, selectedService }: {
   project: Project;
   timelines: readonly ContainerTimeline[];
-  range: TimeWindow;
-  nowMs: number;
+  zoom: Zoom;
+  now: () => number;
   showLogs: ShowLogs;
   selectedService?: string;
 }) {
+  const nowMs = useNow(now);
+  const originMs = Math.min(...project.services.flatMap(({ containers }) => containers.map(({ createdMs }) => createdMs)));
+  const clock = useMemo((): Clock => {
+    const preset = ZOOMS.find(({ value }) => value === zoom) ?? ZOOMS[0];
+    return { nowMs, range: timeWindow('minutes' in preset ? nowMs - preset.minutes * MINUTE_MS : originMs, nowMs) };
+  }, [nowMs, zoom, originMs]);
+  const { range } = clock;
   return (
-    <Box>
-      <Axis range={range} />
-      <Box component="ul" aria-label="Services" sx={{ m: 0, p: 0, listStyle: 'none' }}>
-        {project.services.map((service) => (
-          <ServiceEntry
-            key={service.name}
-            service={service}
-            timelines={timelines}
-            range={range}
-            nowMs={nowMs}
-            showLogs={showLogs}
-            current={service.name === selectedService}
-          />
-        ))}
+    <ClockContext.Provider value={clock}>
+      <Box>
+        <Axis range={range} />
+        <Box
+          component="ul"
+          aria-label="Services"
+          style={customProperties({
+            [WINDOW_FROM]: seconds(range.fromMs, originMs),
+            [WINDOW_WIDTH]: range.widthMs / 1000,
+          })}
+          sx={{ m: 0, p: 0, listStyle: 'none' }}
+        >
+          {project.services.map((service) => (
+            <ServiceEntry
+              key={service.name}
+              service={service}
+              timelines={timelines}
+              originMs={originMs}
+              showLogs={showLogs}
+              current={service.name === selectedService}
+            />
+          ))}
+        </Box>
       </Box>
-    </Box>
+    </ClockContext.Provider>
   );
 }
 
@@ -332,17 +470,13 @@ function Chart({ project, timelines, range, nowMs, showLogs, selectedService }: 
 
 export function TimelineView({ store, now, selectedService }: TimelineViewProps) {
   const { selected, project, timelines } = useProjectStore(store);
-  const nowMs = useNow(now);
   const [view, setView] = useState<View>('chart');
   const [zoom, setZoom] = useState<Zoom>('start');
+  const showLogs = useCallback((containerId: string) => void store.showLogs(containerId), [store]);
 
   if (project === undefined || timelines.length === 0) {
     return <Typography color="text.secondary">Reading the history of {selected}…</Typography>;
   }
-
-  const preset = ZOOMS.find(({ value }) => value === zoom) ?? ZOOMS[0];
-  const startMs = Math.min(...project.services.flatMap(({ containers }) => containers.map(({ createdMs }) => createdMs)));
-  const range = timeWindow('minutes' in preset ? nowMs - preset.minutes * MINUTE_MS : startMs, nowMs);
 
   return (
     <Stack spacing={2} sx={{ pt: 2 }}>
@@ -381,9 +515,9 @@ export function TimelineView({ store, now, selectedService }: TimelineViewProps)
         <Chart
           project={project}
           timelines={timelines}
-          range={range}
-          nowMs={nowMs}
-          showLogs={(containerId) => void store.showLogs(containerId)}
+          zoom={zoom}
+          now={now}
+          showLogs={showLogs}
           selectedService={selectedService}
         />
       ) : (

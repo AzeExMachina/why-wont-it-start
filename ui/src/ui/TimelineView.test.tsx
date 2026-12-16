@@ -215,6 +215,30 @@ describe('TimelineView', () => {
     expect(spansOf('worker')).toHaveLength(13);
   });
 
+  it('[NFR-3] a clock tick moves the time window, and leaves the spans and markers of the rows as they are', async () => {
+    vi.useFakeTimers();
+    const { store, now } = await chosenProject();
+    renderTimeline(store, now);
+
+    // Every change made to the rows' phases and events from here on.
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => changes.push(...records));
+    for (const list of within(services()).getAllByRole('list', { name: /^(Phases|Events)$/ })) {
+      observer.observe(list, { subtree: true, attributes: true, childList: true, characterData: true });
+    }
+
+    await wait(1000);
+    changes.push(...observer.takeRecords());
+    observer.disconnect();
+
+    // The axis ends a second later, so the window has moved on (FR-T4)...
+    expect(axisWindow()).toEqual([iso(START_MS), iso(END_MS + 1000)]);
+    // ...but no span or marker changed: they change only when events arrive (ADR-0007), so the work of a tick doesn't
+    // grow with the number of containers.
+    expect(changes.map(({ type, attributeName, target }) => `${type} ${attributeName ?? ''} of "${target.textContent ?? ''}"`))
+      .toEqual([]);
+  });
+
   it('[FR-T7] docs shows "healthy after 40 s" (± fixture timing)', async () => {
     const { store, now } = await chosenProject();
     renderTimeline(store, now);
