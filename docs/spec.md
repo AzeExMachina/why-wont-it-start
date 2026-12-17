@@ -530,7 +530,7 @@ LABEL org.opencontainers.image.title="Why Won't It Start?" \
       org.opencontainers.image.vendor="Davide Aldegheri" \
       com.docker.desktop.extension.api.version=">= 0.3.3" \
       com.docker.desktop.extension.icon="https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/icon.svg" \
-      com.docker.extension.screenshots='[{"alt":"Startup timeline","url":"https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/docs/timeline.png"}]' \
+      com.docker.extension.screenshots='[{"alt":"Startup timeline","url":"https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/docs/timeline.png"},{"alt":"Findings, root cause first","url":"https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/docs/findings.png"},{"alt":"Live service map","url":"https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/docs/map.png"}]' \
       com.docker.extension.detailed-description="<p>Pick a Compose project and see a live startup timeline, plain-language findings (crash loops, failing healthchecks, port conflicts, out-of-memory kills, blocked dependencies) and a live service map. Read-only.</p>" \
       com.docker.extension.publisher-url="https://davidealdegheri.dev" \
       com.docker.extension.changelog="<p>0.1.0: first release.</p>" \
@@ -541,7 +541,7 @@ COPY --from=ui-builder /ui/build ui
 
 Required labels (checked by a test, NFR-8): `org.opencontainers.image.title`, `org.opencontainers.image.description`, `org.opencontainers.image.vendor`, `com.docker.desktop.extension.api.version`, `com.docker.desktop.extension.icon`, `com.docker.extension.screenshots`, `com.docker.extension.detailed-description`, `com.docker.extension.publisher-url`, `com.docker.extension.changelog`.
 
-The GitHub repository name in the URLs above (`azeexmachina/why-wont-it-start`) is a placeholder until the repository exists.
+The icon and the screenshots are served from the `main` branch of the repository, `azeexmachina/why-wont-it-start` on GitHub: each URL names a file in it (`icon.svg`, and the screenshots `docs/timeline.png` and `docs/map.png`, 1280 px wide, and `docs/findings.png`, 1280 px tall, since the findings are a column beside the timeline and the map). The changelog label describes the version being released: the `version` of `ui/package.json`, which is also the newest entry of `CHANGELOG.md`. Both are checked by a test (NFR-8).
 
 **Vite settings that matter for packaging:** `base: './'` (Docker Desktop loads the UI from `/ui`, so asset paths must be relative), `build.outDir: 'build'`, dev server on port 3000 with `strictPort: true` (the hot-reload command points at `http://localhost:3000`).
 
