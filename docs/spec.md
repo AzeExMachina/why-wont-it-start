@@ -541,7 +541,7 @@ COPY --from=ui-builder /ui/build ui
 
 Required labels (checked by a test, NFR-8): `org.opencontainers.image.title`, `org.opencontainers.image.description`, `org.opencontainers.image.vendor`, `com.docker.desktop.extension.api.version`, `com.docker.desktop.extension.icon`, `com.docker.extension.screenshots`, `com.docker.extension.detailed-description`, `com.docker.extension.publisher-url`, `com.docker.extension.changelog`.
 
-The icon and the screenshots are served from the `main` branch of the repository, `azeexmachina/why-wont-it-start` on GitHub: each URL names a file in it (`icon.svg`, and `docs/timeline.png`, `docs/findings.png` and `docs/map.png`, 1280 px wide). The changelog label describes the version being released: the `version` of `ui/package.json`, which is also the newest entry of `CHANGELOG.md`. Both are checked by a test (NFR-8).
+The icon and the screenshots are served from the `main` branch of the repository, `azeexmachina/why-wont-it-start` on GitHub: each URL names a file in it (`icon.svg`, and the screenshots `docs/timeline.png` and `docs/map.png`, 1280 px wide, and `docs/findings.png`, 1280 px tall, since the findings are a column beside the timeline and the map). The changelog label describes the version being released: the `version` of `ui/package.json`, which is also the newest entry of `CHANGELOG.md`. Both are checked by a test (NFR-8).
 
 **Vite settings that matter for packaging:** `base: './'` (Docker Desktop loads the UI from `/ui`, so asset paths must be relative), `build.outDir: 'build'`, dev server on port 3000 with `strictPort: true` (the hot-reload command points at `http://localhost:3000`).
 
