@@ -1,8 +1,83 @@
 # Why Won't It Start?
 
-A Docker Desktop extension that shows, for any Docker Compose project, how the stack came up over time and why parts of it didn't: a live startup timeline with one row per service, plain-language findings with the root cause first (crash loops, failing healthchecks, port conflicts, out-of-memory kills, services blocked by a dependency), and a live map of the services. It is read-only: it only runs `docker ps`, `inspect`, `events`, `stats` and `logs`.
+A Docker Desktop extension that shows, for any Docker Compose project, how the stack came up over time and why parts of it didn't.
 
-**Status: work in progress toward 0.1.0.** There is nothing to install yet; progress is tracked in the [roadmap](docs/roadmap.md) and its milestones.
+![The demo stack coming up: the timeline fills in live, and the findings name the root cause first](docs/demo.gif)
+
+## What it does
+
+Pick a Compose project, and the extension shows:
+
+- **A live startup timeline**: one row per service, with its phases (created, starting, running, healthy, unhealthy, exited, out of memory…) and its events, durations in words ("healthy after 40 s") and its restart count. A table view shows the same data.
+- **Findings in plain language, root cause first**: crash loops, failing healthchecks, port conflicts, out-of-memory kills, services blocked by a dependency, weak dependencies, exits with an error and slow starts. Each one gives its evidence (the exit code in words, the healthcheck output, the error text) and a suggested next step.
+- **The last log lines** of a container, from a timeline row, a finding or the map, without leaving the tab.
+- **A live map** of the services, grouped by network, with their dependencies and their CPU and memory.
+
+<table>
+  <tr>
+    <td width="64%"><img src="docs/timeline.png" alt="The startup timeline of the demo stack"></td>
+    <td width="36%" rowspan="2"><img src="docs/findings.png" alt="The findings of the demo stack, root cause first, in a column beside the timeline and the map"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/map.png" alt="The service map of the demo stack"></td>
+  </tr>
+</table>
+
+## Install
+
+You need Docker Desktop with extensions turned on (Settings → Extensions). The extension isn't in the Extensions Marketplace yet, because Docker has paused new submissions, so install it from Docker Hub:
+
+```powershell
+docker extension install davidealdegheri/why-wont-it-start:0.1.0
+```
+
+If Docker Desktop refuses it, turn off **"Allow only extensions distributed through the Docker Marketplace"** in Settings → Extensions and run the command again. "Why Won't It Start?" then appears under Extensions in Docker Desktop's sidebar. To remove it: `docker extension rm davidealdegheri/why-wont-it-start`.
+
+## Try it with the demo stack
+
+The repository has a Compose stack, [`demo/compose.yaml`](demo/compose.yaml), with one broken service for each finding. It uses small public images and needs port 18080 free.
+
+```powershell
+git clone https://github.com/azeexmachina/why-wont-it-start.git
+cd why-wont-it-start
+docker compose -f demo/compose.yaml up -d
+```
+
+`docker compose up` reports errors: that is the point of the demo. Open the extension and choose `wwis-demo`. Within a minute you should see:
+
+| Service | What happens | Finding |
+|---|---|---|
+| `db` | never becomes healthy | unhealthy, the root cause of `api` |
+| `api` | waits for `db` and never starts | blocked by `db` |
+| `worker` | exits with code 1 and restarts 5 times | crash loop |
+| `web` | loses port 18080 to `admin` | port conflict, and a weak dependency on `cache` |
+| `hog` | runs out of its 16 MB of memory | out of memory |
+| `oneshot` | exits once with code 2 | exited with an error |
+| `docs` | becomes healthy after about 40 s | slow start |
+| `cache`, `admin` | start normally | none |
+
+To clean up: `docker compose -f demo/compose.yaml down -v`.
+
+## What it reads
+
+The extension is read-only: it never starts, stops, restarts or removes anything. It runs only these Docker CLI commands, through Docker Desktop's Extensions SDK, and the code refuses any other ([ADR-0004](docs/adr/0004-read-only-by-design.md)):
+
+| Command | What for |
+|---|---|
+| `docker ps` | finding the Compose containers |
+| `docker inspect` | their state, healthchecks, ports, networks and dependencies |
+| `docker events` | the timeline, past and live |
+| `docker stats` | CPU and memory on the map, only while the map is shown |
+| `docker logs` | the last 50 lines, when you open a log peek |
+
+It makes no other network calls: no telemetry, no accounts.
+
+## Known limits
+
+- **No image pull or build failures.** Until a container exists there is nothing to observe, so a stack that fails while pulling or building shows nothing.
+- **Arrows show dependencies, not traffic.** Docker reports network use per container, not between containers, so the map draws `depends_on`, not who talks to whom.
+- **Old history is approximate.** Docker keeps only its last 256 events, and healthchecks use them up quickly. Older phases are rebuilt from `docker inspect` and marked "approximate", and the time a service took to become healthy is known only while its start event is still there.
+- **Compose on the local Docker only.** Kubernetes, Swarm and remote Docker contexts aren't supported.
 
 ## Documentation
 
@@ -12,6 +87,7 @@ A Docker Desktop extension that shows, for any Docker Compose project, how the s
 | [Decision records](docs/adr/README.md) | Why the design looks the way it does, with the alternatives considered |
 | [Testing strategy](docs/testing.md) | Test layers, recorded fixtures, contract tests, the acceptance checklist, and requirement-to-test traceability |
 | [Roadmap](docs/roadmap.md) | Milestones toward 0.1.0 |
+| [Changelog](CHANGELOG.md) | What changed in each version |
 | [Contributing](CONTRIBUTING.md) | Development setup, workflow, release process, troubleshooting |
 
 ## How this is built

@@ -15,6 +15,24 @@ function readRepoFile(relative: string): string {
   return readFileSync(repoPath(relative), 'utf8');
 }
 
+function isRepoFile(relative: string): boolean {
+  return statSync(repoPath(relative), { throwIfNoEntry: false })?.isFile() === true;
+}
+
+// Spec §9: the icon and the screenshots are served from the main branch of the repository.
+const RAW_MAIN = 'https://raw.githubusercontent.com/azeexmachina/why-wont-it-start/main/';
+
+/** The version being released (spec §9). */
+function packageVersion(): string {
+  return (JSON.parse(readRepoFile('ui/package.json')) as { version: string }).version;
+}
+
+/** The newest version in CHANGELOG.md: the first `## ` heading that names one, such as `## [0.1.0] - 2026-12-16`. */
+function newestChangelogVersion(): string | undefined {
+  if (!isRepoFile('CHANGELOG.md')) return undefined;
+  return /^## \[?(\d+\.\d+\.\d+)\]?/m.exec(readRepoFile('CHANGELOG.md'))?.[1];
+}
+
 // Spec §9: the labels `docker extension validate` requires on the image.
 const REQUIRED_LABELS = [
   'org.opencontainers.image.title',
@@ -176,5 +194,29 @@ describe('extension packaging', () => {
       sources: [buildDir],
       dest: '/ui',
     });
+  });
+
+  it('[NFR-8] the icon and screenshot labels name files on the main branch of the repository', () => {
+    const labels = labelsOf(parseDockerfile(readRepoFile('Dockerfile')).at(-1)!);
+    const screenshots = JSON.parse(labels.get('com.docker.extension.screenshots') ?? '[]') as { url?: unknown }[];
+    expect(screenshots, 'the screenshots label lists at least one').not.toEqual([]);
+    const urls = [labels.get('com.docker.desktop.extension.icon'), ...screenshots.map(({ url }) => url)];
+
+    const broken = urls.filter(
+      (url) => typeof url !== 'string' || !url.startsWith(RAW_MAIN) || !isRepoFile(url.slice(RAW_MAIN.length)),
+    );
+
+    expect(broken).toEqual([]);
+  });
+
+  it('[NFR-8] the newest entry of CHANGELOG.md is the version in ui/package.json', () => {
+    expect(newestChangelogVersion(), 'the newest version in CHANGELOG.md').toBe(packageVersion());
+  });
+
+  it('[NFR-8] the changelog label describes the version in ui/package.json', () => {
+    const labels = labelsOf(parseDockerfile(readRepoFile('Dockerfile')).at(-1)!);
+    const changelog = labels.get('com.docker.extension.changelog') ?? '';
+
+    expect(/\d+\.\d+\.\d+/.exec(changelog)?.[0], 'the version in the changelog label').toBe(packageVersion());
   });
 });
