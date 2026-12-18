@@ -1,7 +1,8 @@
 // What the service map shows (FR-M1–FR-M5): its groups, arrows and nodes in the layout's CSS pixels, each node's lines
 // of text and the width of its pulse at a given time, and each node's description in words, which names its button.
 // Pure functions of the project, its layout (layoutProject), its timelines and stats samples, and the time: a renderer
-// (mapRenderer.ts) draws the scene, and another one, such as a 3D one, could draw the same (ADR-0007).
+// (mapRenderer.ts) draws the scene (ADR-0007). The 3D scene (mapScene3d.ts) takes each node's content from here, so
+// its blocks say what the nodes say (ADR-0013).
 import { formatBytes } from '../domain/bytes';
 import { currentPhase } from '../domain/findings/rules/common';
 import type { ContainerTimeline, MapLayout, MapNode, Phase, Project, Service, StatsSample } from '../domain/types';
@@ -179,27 +180,52 @@ function arrowEnds(from: Box, to: Box): [Point, Point] {
 
 const boxOf = ({ x, y, width, height }: Box): Box => ({ x, y, width, height });
 
-function sceneNode(input: MapInput, node: MapNode, nowMs: number): SceneNode {
-  const service = serviceOf(input.project, node.service);
+/** What a service's node shows at `nowMs`, on the 2D map and on its block in 3D (FR-M3, FR-M8). */
+export interface NodeContent {
+  /** Its lines of text, in order: name, phase, then ports, CPU and memory, other networks when they apply. */
+  lines: string[];
+  /** The phase of its first container, which gives its colour; left out when its timeline has no spans. */
+  phase?: Phase;
+  /** The width of its pulse beyond the node's edge, 0 for none. */
+  pulseWidth: number;
+}
+
+/** What the node of `serviceName`, whose other networks are `otherNetworks`, shows at `nowMs` (FR-M3, FR-M4). */
+export function nodeContent(
+  input: MapInput,
+  serviceName: string,
+  otherNetworks: readonly string[],
+  nowMs: number,
+): NodeContent {
+  const service = serviceOf(input.project, serviceName);
   const phases = phasesOf(service, input.timelines);
   const ports = portsOf(service);
   const usage = serviceUsage(service, input.stats, (pair) => usageAt(pair, nowMs));
   const lines = [
-    node.service,
+    serviceName,
     phaseText(phases),
     ports.join(', '),
     usage === undefined ? '' : `CPU ${cpuText(usage.cpuPercent)} · ${formatBytes(usage.memBytes)}`,
-    node.otherNetworks.length === 0 ? '' : `also on ${node.otherNetworks.join(', ')}`,
+    otherNetworks.length === 0 ? '' : `also on ${otherNetworks.join(', ')}`,
   ].filter((line) => line !== '');
   // The first container's: the first of the phases, which keep the containers' order.
   const phase = phases[0];
+  return {
+    lines,
+    ...(phase === undefined ? {} : { phase }),
+    pulseWidth: usage === undefined || input.reducedMotion ? 0 : pulseWidth(usage.cpuPercent, nowMs),
+  };
+}
+
+function sceneNode(input: MapInput, node: MapNode, nowMs: number): SceneNode {
+  const { lines, phase, pulseWidth: pulsePx } = nodeContent(input, node.service, node.otherNetworks, nowMs);
   return {
     service: node.service,
     box: boxOf(node),
     lines,
     ...(phase === undefined ? {} : { phase }),
     selected: node.service === input.selectedService,
-    pulsePx: usage === undefined || input.reducedMotion ? 0 : pulseWidth(usage.cpuPercent, nowMs),
+    pulsePx,
   };
 }
 
