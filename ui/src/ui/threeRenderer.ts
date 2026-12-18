@@ -9,6 +9,11 @@
 //
 // The scene's point (x, y, z) is drawn at (x, y, −z): the ground plan's z runs towards the back, Three.js's towards the
 // viewer (spec §7, "Axes").
+//
+// The camera starts at the layout's first view (mapCamera3d.ts) and goes back to it when the layout's box changes size;
+// OrbitControls turn it and zoom it within the limits as the pointer drags and the wheel turns, without panning, and
+// without inertia when the user prefers reduced motion (FR-M10). A click on a block, a release less than
+// MAP3D_CLICK_PX from its press, selects its service, which a Raycaster picks (FR-M11).
 import { decomposeColor, hslToRgb, type Theme } from '@mui/material/styles';
 import {
   AmbientLight,
@@ -31,16 +36,32 @@ import {
   MeshLambertMaterial,
   PerspectiveCamera,
   PlaneGeometry,
+  Raycaster,
   RingGeometry,
   Scene,
   SpriteMaterial,
   Sprite,
   SRGBColorSpace,
+  Vector2,
   Vector3,
   WebGLRenderer,
   type Object3D,
 } from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Phase } from '../domain/types';
+import type { Point } from './mapScene';
+import {
+  MAP3D_CLICK_PX,
+  MAP3D_ELEVATION_MAX,
+  MAP3D_ELEVATION_MIN,
+  MAP3D_FOV,
+  MAP3D_ZOOM_MAX,
+  MAP3D_ZOOM_MIN,
+  cameraPosition,
+  firstView,
+  type CameraView,
+  type LayoutBox,
+} from './mapCamera3d';
 import type { MapRenderer } from './mapRenderer';
 import type { MapScene3d, Point3d, SceneArrow, SceneBlock, SceneFloor } from './mapScene3d';
 import { phaseColour } from './phaseColour';
@@ -51,6 +72,8 @@ export type WebGLRendererLike = Pick<WebGLRenderer, 'render' | 'setSize' | 'setP
 export interface ThreeRendererOptions {
   /** Makes the WebGLRenderer that draws on the canvas: one on a transparent WebGL 2 context unless given. */
   createWebGLRenderer?: (canvas: HTMLCanvasElement) => WebGLRendererLike;
+  /** A block was clicked: its service is to be selected (FR-M11). */
+  onSelectService?: (service: string) => void;
 }
 
 // ---- Sizes, in map units -------------------------------------------------------------------------------------------
@@ -539,6 +562,156 @@ function disposeArrow(view: ArrowView): void {
   view.labelText.texture.dispose();
 }
 
+// ---- The camera ----------------------------------------------------------------------------------------------------
+
+const radians = (angle: number): number => (angle * Math.PI) / 180;
+const degrees = (angle: number): number => (angle * 180) / Math.PI;
+
+const sameBox = (a: LayoutBox, b: LayoutBox): boolean => a.width === b.width && a.depth === b.depth && a.height === b.height;
+
+/**
+ * The camera, which OrbitControls on the canvas turn and zoom (FR-M10): at the layout's first view when the layout's box
+ * changes size, within the limits of that view, and never panned.
+ */
+function cameraRig(canvas: HTMLCanvasElement) {
+  const camera = new PerspectiveCamera(MAP3D_FOV, 4 / 3, 1, 20000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enablePan = false;
+  // Polar angles run down from straight above: the elevation's limits, the other way round.
+  controls.minPolarAngle = radians(90 - MAP3D_ELEVATION_MAX);
+  controls.maxPolarAngle = radians(90 - MAP3D_ELEVATION_MIN);
+  /** The layout's box the camera was last placed for, and its first view in the view's shape. */
+  let shown: { box: LayoutBox; first: CameraView } | undefined;
+  const offset = new Vector3();
+
+  /** Puts the camera at a view, within the limits of the first view it belongs to. */
+  function standAt(view: CameraView, first: CameraView): void {
+    // What a drag still had to turn is let go first, so the camera stays where it is put.
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = damping;
+    controls.minDistance = first.distance * MAP3D_ZOOM_MIN;
+    controls.maxDistance = first.distance * MAP3D_ZOOM_MAX;
+    // Far enough to hold the ball around the layout at the farthest zoom.
+    camera.far = first.distance * (MAP3D_ZOOM_MAX + 1);
+    camera.updateProjectionMatrix();
+    const { target } = view;
+    const position = cameraPosition(view);
+    controls.target.set(target.x, target.y, -target.z);
+    camera.position.set(position.x, position.y, -position.z);
+    controls.update();
+  }
+
+  /** The view the camera is at. */
+  function currentView(): CameraView {
+    const { target } = controls;
+    offset.subVectors(camera.position, target);
+    return {
+      target: { x: target.x, y: target.y, z: -target.z },
+      azimuth: degrees(Math.atan2(offset.x, offset.z)),
+      elevation: degrees(Math.atan2(offset.y, Math.hypot(offset.x, offset.z))),
+      distance: offset.length(),
+    };
+  }
+
+  return {
+    camera,
+    /** Before a frame of a layout's box: its first view if the camera was placed for another, then the drag's move. */
+    update(box: LayoutBox, reducedMotion: boolean): void {
+      // With reduced motion a drag stops as soon as the pointer stops; otherwise it slows to a stop.
+      controls.enableDamping = !reducedMotion;
+      if (shown === undefined || !sameBox(shown.box, box)) {
+        const first = firstView(box, camera.aspect);
+        shown = { box: { ...box }, first };
+        standAt(first, first);
+      }
+      controls.update();
+    },
+    /** The view's shape, its width over its height: the same angles, and the distance's ratio to the first view's. */
+    setAspect(aspect: number): void {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+      if (shown === undefined) return;
+      const view = currentView();
+      const first = firstView(shown.box, aspect);
+      standAt({ ...view, distance: (view.distance / shown.first.distance) * first.distance }, first);
+      shown = { box: shown.box, first };
+    },
+    dispose(): void {
+      controls.dispose();
+    },
+  };
+}
+
+// ---- The pointer ---------------------------------------------------------------------------------------------------
+
+/**
+ * The pointer over the canvas: a release of the main button on a block less than MAP3D_CLICK_PX from its press selects
+ * the block's service (FR-M11), and the cursor is an open hand, a closed one from a press to its release, and a
+ * pointing hand over a block (FR-M10). OrbitControls turn the view on the same events.
+ */
+function pointerOn(
+  canvas: HTMLCanvasElement,
+  pick: (point: Point) => string | undefined,
+  onSelectService: ((service: string) => void) | undefined,
+): { dispose(): void } {
+  const document = canvas.ownerDocument;
+  /** The pointers pressed on the canvas. */
+  const down = new Set<number>();
+  /** The press of the main button, alone, that its release may make a click. */
+  let press: { pointerId: number; at: Point } | undefined;
+
+  const pointOf = (event: PointerEvent): Point => {
+    const { left, top } = canvas.getBoundingClientRect();
+    return { x: event.clientX - left, y: event.clientY - top };
+  };
+  const hoverAt = (at: Point): void => {
+    canvas.style.cursor = pick(at) === undefined ? 'grab' : 'pointer';
+  };
+
+  const onPointerDown = (event: PointerEvent): void => {
+    down.add(event.pointerId);
+    // A second pointer, as in a pinch, makes no click.
+    press = down.size === 1 && event.button === 0 ? { pointerId: event.pointerId, at: pointOf(event) } : undefined;
+    canvas.style.cursor = 'grabbing';
+  };
+  const onPointerMove = (event: PointerEvent): void => {
+    if (down.size === 0) hoverAt(pointOf(event));
+  };
+  // On the page, as OrbitControls listen for it: a release away from the canvas still ends the press.
+  const onPointerUp = (event: PointerEvent): void => {
+    if (!down.delete(event.pointerId)) return;
+    const at = pointOf(event);
+    if (press?.pointerId === event.pointerId && event.button === 0) {
+      const service = Math.hypot(at.x - press.at.x, at.y - press.at.y) < MAP3D_CLICK_PX ? pick(at) : undefined;
+      if (service !== undefined) onSelectService?.(service);
+    }
+    press = undefined;
+    if (down.size === 0) hoverAt(at);
+  };
+  const onPointerCancel = (event: PointerEvent): void => {
+    down.delete(event.pointerId);
+    press = undefined;
+    if (down.size === 0) canvas.style.cursor = 'grab';
+  };
+
+  canvas.style.cursor = 'grab';
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointercancel', onPointerCancel);
+  document.addEventListener('pointerup', onPointerUp);
+  return {
+    dispose() {
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointercancel', onPointerCancel);
+      document.removeEventListener('pointerup', onPointerUp);
+      canvas.style.cursor = '';
+    },
+  };
+}
+
 // ---- The renderer --------------------------------------------------------------------------------------------------
 
 /** Keeps a view for each item, made the first time it comes, updated each frame, and dropped once it no longer does. */
@@ -575,12 +748,13 @@ const defaultWebGLRenderer = (canvas: HTMLCanvasElement): WebGLRendererLike =>
 /** A renderer that draws the 3D map's scene on `canvas`, whose size the map view sets. */
 export function threeRenderer(
   canvas: HTMLCanvasElement,
-  { createWebGLRenderer = defaultWebGLRenderer }: ThreeRendererOptions = {},
+  { createWebGLRenderer = defaultWebGLRenderer, onSelectService }: ThreeRendererOptions = {},
 ): MapRenderer<MapScene3d> {
   const webgl = createWebGLRenderer(canvas);
   const scene = new Scene();
-  // Where the view is seen from is the camera's to say (FR-M10); its shape follows the canvas (resize).
-  const camera = new PerspectiveCamera(35, 4 / 3, 1, 20000);
+  // Where the view is seen from (FR-M10); its shape follows the canvas (resize).
+  const rig = cameraRig(canvas);
+  const { camera } = rig;
   // Light from above, in front and to the right, so a block's faces differ.
   const sun = new DirectionalLight(0xffffff, 1.6);
   sun.position.set(0.6, 1, 0.8);
@@ -591,8 +765,30 @@ export function threeRenderer(
   const blocks = new Map<string, BlockView>();
   const arrows = new Map<string, ArrowView>();
 
+  /** Device pixels for each CSS pixel of the canvas, as the map view last said. */
+  let pixelRatio = 1;
+  const raycaster = new Raycaster();
+  const pointer = new Vector2();
+
+  /** The service of the first block on the line from the camera through a point of the view (FR-M11). */
+  function pick({ x, y }: Point): string | undefined {
+    const width = canvas.width / pixelRatio;
+    const height = canvas.height / pixelRatio;
+    if (!(x >= 0 && x <= width && y >= 0 && y <= height)) return undefined;
+    pointer.set((x / width) * 2 - 1, 1 - (y / height) * 2);
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(pointer, camera);
+    // Blocks only: plates, pillars, pads, arrows and labels don't stop the line.
+    const [hit] = raycaster.intersectObjects([...blocks.values()].map(({ block }) => block), false);
+    return hit === undefined ? undefined : (hit.object.userData as { service: string }).service;
+  }
+
+  const pointerHandling = pointerOn(canvas, pick, onSelectService);
+
   return {
     draw(map, _viewport, theme) {
+      rig.update(map.size, map.reducedMotion);
       const palette = paletteOf(theme);
       syncViews(
         floors,
@@ -632,15 +828,18 @@ export function threeRenderer(
       );
       webgl.render(scene, camera);
     },
-    resize() {
+    resize(viewport) {
       // The map view sizes the canvas in device pixels: the drawing buffer and the camera follow it.
       if (!(canvas.width > 0 && canvas.height > 0)) return;
+      pixelRatio = viewport.pixelRatio > 0 ? viewport.pixelRatio : 1;
       webgl.setPixelRatio(1);
       webgl.setSize(canvas.width, canvas.height, false);
-      camera.aspect = canvas.width / canvas.height;
-      camera.updateProjectionMatrix();
+      rig.setAspect(canvas.width / canvas.height);
     },
+    pick,
     dispose() {
+      pointerHandling.dispose();
+      rig.dispose();
       for (const view of floors.values()) disposeFloor(view);
       for (const view of blocks.values()) disposeBlock(view);
       for (const view of arrows.values()) disposeArrow(view);

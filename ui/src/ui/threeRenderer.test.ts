@@ -17,10 +17,13 @@
 // - Colours are the theme's, as Three.js holds them: without their alpha. Text is read from the canvas of its texture,
 //   which vitest-canvas-mock records: the fillText calls made on it since the test last cleared it, each with the fill
 //   colour in force then.
+// - The camera is the one the stand-in was last asked to render with. Its views are compared with those that spec §7,
+//   "3D camera", works out, and points are put on screen with it. The pointer's events are dispatched on a canvas put
+//   in the page and laid out there as a browser would, since the pointer capture needs one in the page.
 import type {} from '@docker/docker-mui-theme';
 import { createTheme, decomposeColor, type Theme } from '@mui/material/styles';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadFixtureSet } from '../docker/fakeGateway';
 import { layoutProject } from '../domain/layout';
 import { layoutProject3d } from '../domain/layout3d';
@@ -105,6 +108,10 @@ function withPhase(input: MapInput3d, service: string, phase: Phase, nowMs: numb
   return { ...input, timelines: input.timelines.map((timeline) => (ids.has(timeline.containerId) ? { ...timeline, spans } : timeline)) };
 }
 
+/** The scene at the end of the capture when the user prefers reduced motion. */
+const reducedScene = ({ input, layout, nowMs }: Recorded): MapScene3d =>
+  mapScene3d({ ...input, reducedMotion: true }, layout, nowMs);
+
 /** The scene of the recorded project with only the services `names`. */
 function sceneWithOnly({ input, nowMs }: Recorded, names: string[]): MapScene3d {
   const project: Project = { ...input.project, services: input.project.services.filter(({ name }) => names.includes(name)) };
@@ -134,14 +141,52 @@ class StandInWebGLRenderer {
   }
 }
 
+/** Where an attached canvas is laid out in the page, in CSS pixels. */
+const OFFSET = { x: 100, y: 50 };
+/** The canvases put in the page, taken out after each test. */
+const attachedCanvases: HTMLCanvasElement[] = [];
+
+afterEach(() => {
+  for (const canvas of attachedCanvases.splice(0)) canvas.remove();
+});
+
+/**
+ * Puts the canvas in the page and lays it out at OFFSET with its CSS size, as a browser would: jsdom lays nothing out,
+ * and the pointer's events need a canvas in the page.
+ */
+function attach(canvas: HTMLCanvasElement, pixelRatio: number): void {
+  document.body.append(canvas);
+  attachedCanvases.push(canvas);
+  const cssWidth = () => canvas.width / pixelRatio;
+  const cssHeight = () => canvas.height / pixelRatio;
+  Object.defineProperties(canvas, {
+    clientWidth: { configurable: true, get: cssWidth },
+    clientHeight: { configurable: true, get: cssHeight },
+  });
+  canvas.getBoundingClientRect = () => new DOMRect(OFFSET.x, OFFSET.y, cssWidth(), cssHeight());
+}
+
+interface RendererOptions {
+  /** The canvas's size in CSS pixels, and the device pixels for each. */
+  width?: number;
+  height?: number;
+  pixelRatio?: number;
+  /** In the page, for the pointer's events. */
+  attached?: boolean;
+  onSelectService?: (service: string) => void;
+}
+
 /**
  * A renderer for a new canvas with a stand-in WebGLRenderer, told its size as the map view tells it before its first
- * frame, and `draw`, which has it draw a frame and gives the THREE.Scene it rendered.
+ * frame; `draw`, which has it draw a frame and gives the THREE.Scene it rendered; and `resize`, which gives the canvas
+ * another CSS size and tells the renderer.
  */
-function makeRenderer() {
+function makeRenderer({ width = 800, height = 600, pixelRatio = 1, attached = false, onSelectService }: RendererOptions = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = 800;
-  canvas.height = 600;
+  canvas.width = width * pixelRatio;
+  canvas.height = height * pixelRatio;
+  if (attached) attach(canvas, pixelRatio);
+  const viewport: MapViewport = { ...VIEWPORT, pixelRatio };
   const webgl = new StandInWebGLRenderer();
   const givenCanvases: HTMLCanvasElement[] = [];
   const renderer = threeRenderer(canvas, {
@@ -149,18 +194,24 @@ function makeRenderer() {
       givenCanvases.push(given);
       return webgl;
     },
+    ...(onSelectService === undefined ? {} : { onSelectService }),
   });
-  renderer.resize(VIEWPORT);
+  renderer.resize(viewport);
   const draw = (scene: MapScene3d, theme: Theme = LIGHT): THREE.Scene => {
     const before = webgl.renders.length;
-    renderer.draw(scene, VIEWPORT, theme);
+    renderer.draw(scene, viewport, theme);
     expect(webgl.renders.length - before, 'scenes rendered in a frame').toBe(1);
     const rendered = webgl.renders[before];
     expect(rendered.camera).toBeInstanceOf(THREE.Camera);
     expect(rendered.scene).toBeInstanceOf(THREE.Scene);
     return rendered.scene as THREE.Scene;
   };
-  return { canvas, webgl, renderer, draw, givenCanvases };
+  const resize = (cssWidth: number, cssHeight: number): void => {
+    canvas.width = cssWidth * pixelRatio;
+    canvas.height = cssHeight * pixelRatio;
+    renderer.resize(viewport);
+  };
+  return { canvas, webgl, renderer, draw, resize, givenCanvases };
 }
 
 // ---- Finding what it draws -----------------------------------------------------------------------------------------
@@ -455,6 +506,155 @@ function canvasColour(css: string): string {
 }
 
 // ---- The renderer --------------------------------------------------------------------------------------------------
+
+// ---- The camera ----------------------------------------------------------------------------------------------------
+
+/** MAP3D_FOV: the height of the camera's field of view, in degrees (spec §7, "3D camera"). */
+const FOV = 35;
+
+const radians = (angle: number): number => (angle * Math.PI) / 180;
+const degrees = (angle: number): number => (angle * 180) / Math.PI;
+
+/** The camera of the last frame, its matrices up to date. */
+function cameraOf(webgl: StandInWebGLRenderer): THREE.PerspectiveCamera {
+  const camera = webgl.renders.at(-1)?.camera;
+  if (!(camera instanceof THREE.PerspectiveCamera)) throw new Error('no frame was rendered with a perspective camera');
+  camera.updateMatrixWorld();
+  return camera;
+}
+
+/**
+ * The first view of a layout in a view of `aspect` (width over height), as spec §7, "3D camera", works it out: its
+ * target, the centre of the layout's box, in the world, and its distance, at which the ball around the box fits the
+ * narrower of the field of view's angles.
+ */
+function firstViewOf({ width, height, depth }: MapLayout3d, aspect: number): { target: THREE.Vector3; distance: number } {
+  const half = Math.min(radians(FOV / 2), Math.atan(Math.tan(radians(FOV / 2)) * aspect));
+  return {
+    target: world({ x: width / 2, y: height / 2, z: depth / 2 }),
+    distance: Math.hypot(width, height, depth) / 2 / Math.sin(half),
+  };
+}
+
+interface Angles {
+  /** To the right of the front, in degrees. */
+  azimuth: number;
+  /** Above the floors, in degrees. */
+  elevation: number;
+  distance: number;
+}
+
+/** Where the camera is seen from a target in the world: its angles and its distance. */
+function viewAround(camera: THREE.Camera, target: THREE.Vector3): Angles {
+  // The front is the world's +z (spec §7, "Axes"): at azimuth 0 the camera is straight in front, at 90° to the right.
+  const offset = camera.getWorldPosition(new THREE.Vector3()).sub(target);
+  return {
+    azimuth: degrees(Math.atan2(offset.x, offset.z)),
+    elevation: degrees(Math.atan2(offset.y, Math.hypot(offset.x, offset.z))),
+    distance: offset.length(),
+  };
+}
+
+/** The camera looks at the target, upright, from these angles and distance. */
+function expectView(camera: THREE.PerspectiveCamera, target: THREE.Vector3, expected: Angles, what: string, tolerance = 1e-6): void {
+  const actual = viewAround(camera, target);
+  for (const key of ['azimuth', 'elevation', 'distance'] as const) {
+    expect(Math.abs(actual[key] - expected[key]), `${what}: ${key} ${actual[key]}, not ${expected[key]}`).toBeLessThanOrEqual(tolerance);
+  }
+  const position = camera.getWorldPosition(new THREE.Vector3());
+  expectNear(camera.getWorldDirection(new THREE.Vector3()), target.clone().sub(position).normalize(), `${what}: looks at the target`, 1e-6);
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+  expect(Math.abs(right.y), `${what}: upright`).toBeLessThanOrEqual(1e-6);
+}
+
+/** Every corner of every floor's plate is in the camera's view: inside its sides, and between its near and far planes. */
+function expectFloorsInView(camera: THREE.Camera, scene: MapScene3d, what: string): void {
+  for (const floor of scene.floors) {
+    for (const [across, back] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const corner = world({ x: floor.x + across * floor.width, y: floor.y, z: floor.z + back * floor.depth });
+      const { x, y, z } = corner.clone().project(camera);
+      expect(Math.max(Math.abs(x), Math.abs(y), Math.abs(z)), `${what}: ${floor.title}'s corner ${show(corner)}`).toBeLessThanOrEqual(1 + 1e-6);
+    }
+  }
+}
+
+/** A point of the view, in CSS pixels from its top left corner. */
+interface ViewPoint {
+  x: number;
+  y: number;
+}
+
+/** Where the camera shows a point of the world in a view of the given CSS size. */
+function screenOf(camera: THREE.Camera, at: THREE.Vector3, { width, height } = { width: 800, height: 600 }): ViewPoint {
+  camera.updateMatrixWorld();
+  const { x, y } = at.clone().project(camera);
+  return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
+}
+
+/** The centre of the top of a block, in the world. */
+const topOf = ({ x, y, z, height }: Box3d): THREE.Vector3 => world({ x, y: y + height, z });
+
+// ---- The pointer ---------------------------------------------------------------------------------------------------
+
+/** Dispatches a mouse's pointer event on an attached canvas, at a point of the view. */
+function pointerEvent(canvas: HTMLCanvasElement, type: string, at: ViewPoint, init: PointerEventInit = {}): void {
+  canvas.dispatchEvent(
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      // jsdom has one mouse, whose pointer is 1.
+      pointerId: 1,
+      pointerType: 'mouse',
+      isPrimary: true,
+      clientX: OFFSET.x + at.x,
+      clientY: OFFSET.y + at.y,
+      button: 0,
+      buttons: 0,
+      ...init,
+    }),
+  );
+}
+
+/** Presses a button: the main one (0) unless given. */
+const press = (canvas: HTMLCanvasElement, at: ViewPoint, init: PointerEventInit = {}): void =>
+  pointerEvent(canvas, 'pointerdown', at, { button: 0, buttons: init.button === 2 ? 2 : 1, ...init });
+
+/** Moves the pointer, with the main button pressed or none. */
+const moveTo = (canvas: HTMLCanvasElement, at: ViewPoint, pressed: boolean, init: PointerEventInit = {}): void =>
+  pointerEvent(canvas, 'pointermove', at, { button: -1, buttons: pressed ? 1 : 0, ...init });
+
+const release = (canvas: HTMLCanvasElement, at: ViewPoint, init: PointerEventInit = {}): void =>
+  pointerEvent(canvas, 'pointerup', at, { button: 0, buttons: 0, ...init });
+
+/** Presses at a point and releases at another, without moving in between. */
+function click(canvas: HTMLCanvasElement, at: ViewPoint, releasedAt: ViewPoint = at, init: PointerEventInit = {}): void {
+  press(canvas, at, init);
+  release(canvas, releasedAt, init);
+}
+
+/** Presses at a point, moves to another, and releases there. */
+function drag(canvas: HTMLCanvasElement, from: ViewPoint, to: ViewPoint, init: PointerEventInit = {}): void {
+  press(canvas, from, init);
+  moveTo(canvas, to, true, init);
+  release(canvas, to, init);
+}
+
+/** Turns the mouse wheel over a point: a negative delta away from the user, which zooms in. */
+function wheel(canvas: HTMLCanvasElement, at: ViewPoint, deltaY: number): void {
+  canvas.dispatchEvent(
+    new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      deltaY,
+      deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+      clientX: OFFSET.x + at.x,
+      clientY: OFFSET.y + at.y,
+    }),
+  );
+}
+
+const offsetBy = ({ x, y }: ViewPoint, dx: number, dy: number): ViewPoint => ({ x: x + dx, y: y + dy });
 
 describe('threeRenderer', () => {
   it("[FR-M8] a translucent plate per floor with its network's name, and a block per service where the scene puts it, in its phase's colour from the theme", async () => {
@@ -869,5 +1069,286 @@ describe('threeRenderer', () => {
     renderer.dispose();
     expect(held.filter((resource) => !disposed.has(resource))).toEqual([]);
     expect(webgl.disposed).toBe(1);
+  });
+});
+
+describe('threeRenderer: camera and pointer', () => {
+  it("[FR-M10] the first view looks at the layout's centre from 45° right of the front and 35° up, with every floor in view", async () => {
+    // The numbers of spec §7: wwis-net in a 4:3 view.
+    const net = await recorded('wwis-net');
+    const netFirst = firstViewOf(net.layout, 4 / 3);
+    expect(netFirst.target.toArray()).toEqual([240, 160, -160]);
+    expect(netFirst.distance).toBeCloseTo(1096.91, 2);
+
+    for (const name of ['wwis-net', 'wwis-demo']) {
+      const { scene, layout } = await recorded(name);
+      // 4:3 in CSS pixels at one and two device pixels each, narrower than tall, and wider than 4:3.
+      for (const [width, height, pixelRatio] of [[800, 600, 1], [800, 600, 2], [300, 360, 1], [1200, 640, 1]]) {
+        const what = `${name} in ${width} × ${height}, ${pixelRatio} device pixels each`;
+        const { draw, webgl } = makeRenderer({ width, height, pixelRatio });
+        draw(scene);
+        const camera = cameraOf(webgl);
+        expect(camera.fov, `${what}: field of view`).toBe(FOV);
+        expect(camera.aspect, `${what}: aspect`).toBeCloseTo(width / height, 12);
+        const first = firstViewOf(layout, width / height);
+        expectView(camera, first.target, { azimuth: 45, elevation: 35, distance: first.distance }, what);
+        expectFloorsInView(camera, scene, what);
+      }
+    }
+  });
+
+  it('[FR-M10] a layout of another size gets its first view at once; a view of another shape keeps the angles and the zoom', async () => {
+    const net = await recorded('wwis-net');
+    const demo = await recorded('wwis-demo');
+    const { canvas, draw, webgl, resize } = makeRenderer({ attached: true });
+    const netFirst = firstViewOf(net.layout, 4 / 3);
+    draw(reducedScene(net));
+
+    // Turned 60 px to the right, a tenth of a whole turn for each 60 px of the view's height, and zoomed in.
+    drag(canvas, { x: 100, y: 100 }, { x: 160, y: 100 });
+    for (let i = 0; i < 5; i += 1) wheel(canvas, { x: 400, y: 300 }, -100);
+    draw(reducedScene(net));
+    const turned = viewAround(cameraOf(webgl), netFirst.target);
+    expect(turned.azimuth).toBeCloseTo(9, 6);
+    expect(turned.elevation).toBeCloseTo(35, 6);
+    expect(turned.distance).toBeLessThan(netFirst.distance);
+    // Later frames of the same layout keep the view.
+    draw(mapScene3d({ ...net.input, reducedMotion: true }, net.layout, net.nowMs + 16));
+    expectView(cameraOf(webgl), netFirst.target, turned, 'a later frame');
+
+    // Another project, whose layout's box has another size: its first view, at once.
+    const demoFirst = firstViewOf(demo.layout, 4 / 3);
+    draw(reducedScene(demo));
+    expectView(cameraOf(webgl), demoFirst.target, { azimuth: 45, elevation: 35, distance: demoFirst.distance }, 'wwis-demo');
+
+    // Turned, tilted and zoomed out, then narrower than tall: the same target and angles, and the distance keeps its
+    // ratio to the first distance, which the narrower view makes longer.
+    drag(canvas, { x: 100, y: 100 }, { x: 40, y: 130 });
+    for (let i = 0; i < 3; i += 1) wheel(canvas, { x: 400, y: 300 }, 100);
+    draw(reducedScene(demo));
+    const before = viewAround(cameraOf(webgl), demoFirst.target);
+    expect(before.azimuth).toBeCloseTo(81, 6);
+    expect(before.elevation).toBeCloseTo(53, 6);
+    expect(before.distance).toBeGreaterThan(demoFirst.distance);
+    resize(300, 360);
+    draw(reducedScene(demo));
+    const narrowFirst = firstViewOf(demo.layout, 300 / 360);
+    expect(narrowFirst.distance).toBeGreaterThan(demoFirst.distance);
+    const camera = cameraOf(webgl);
+    expect(camera.aspect).toBeCloseTo(300 / 360, 12);
+    expectView(
+      camera,
+      narrowFirst.target,
+      { ...before, distance: (before.distance / demoFirst.distance) * narrowFirst.distance },
+      'narrower than tall',
+    );
+  });
+
+  it("[FR-M11] pick at the screen point of db's block gives db; a point on an empty plate gives nothing", async () => {
+    const net = await recorded('wwis-net');
+    const { scene } = net;
+    for (const pixelRatio of [1, 2]) {
+      const what = `${pixelRatio} device pixels each`;
+      const { renderer, draw, webgl } = makeRenderer({ pixelRatio });
+      expect(renderer.pick, 'the 3D renderer picks').toBeTypeOf('function');
+      const pick = (at: ViewPoint): string | undefined => renderer.pick?.(at);
+      const root = draw(scene);
+      const camera = cameraOf(webgl);
+      const on = (point: THREE.Vector3): ViewPoint => screenOf(camera, point);
+
+      // db's block, at the centre of its top and of its front.
+      const db = blockOf(scene, 'db');
+      expect(pick(on(topOf(db.box))), what).toBe('db');
+      expect(pick(on(world({ x: db.box.x, y: db.box.y + db.box.height / 2, z: db.box.z - db.box.depth / 2 }))), what).toBe('db');
+      // Every block at the centre of its top.
+      for (const { service, box } of scene.blocks) expect(pick(on(topOf(box))), `${what}: ${service}`).toBe(service);
+
+      // A point on the top floor's plate, in the cell in front of db's, where no block stands: nothing.
+      const edge = scene.floors.find(({ title }) => title === 'wwis-net_edge');
+      if (edge === undefined) throw new Error('wwis-net has no wwis-net_edge floor');
+      const empty = { x: 240, y: edge.y, z: 80 };
+      expect(empty.x > edge.x && empty.x < edge.x + edge.width && empty.z > edge.z && empty.z < edge.z + edge.depth).toBe(true);
+      const standsThere = scene.blocks.filter(
+        ({ box }) => box.y === edge.y && Math.abs(box.x - empty.x) < BLOCK / 2 && Math.abs(box.z - empty.z) < BLOCK / 2,
+      );
+      expect(standsThere).toEqual([]);
+      expect(pick(on(world(empty))), `${what}: an empty plate`).toBeUndefined();
+
+      // Pillars, pads and labels don't stop the line: through metrics' pillar and its pad on wwis-net_data, and the
+      // top of db's label, it meets no block.
+      const metrics = blockOf(scene, 'metrics');
+      if (metrics.pillar === undefined) throw new Error('metrics has no pillar');
+      const { bottom, top } = metrics.pillar;
+      expect(pick(on(world({ ...bottom, y: (bottom.y + top.y) / 2 }))), `${what}: metrics' pillar`).toBeUndefined();
+      const pad = metrics.pads[0];
+      expect(pick(on(world({ ...pad, x: pad.x + 0.45 * BLOCK }))), `${what}: metrics' pad`).toBeUndefined();
+      const label = the(root, 'label', { service: 'db' });
+      const labelTop = label.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, label.scale.y - 2, 0));
+      expect(pick(on(labelTop)), `${what}: db's label`).toBeUndefined();
+
+      // Off the layout, in the view's corner: nothing.
+      expect(pick({ x: 1, y: 1 }), `${what}: the corner`).toBeUndefined();
+    }
+  });
+
+  it('[FR-M11] a press and release less than 4 px apart on a block selects it; a drag turns the view and selects nothing', async () => {
+    const net = await recorded('wwis-net');
+    const scene = reducedScene(net);
+    const first = firstViewOf(net.layout, 4 / 3);
+    const selected = vi.fn<(service: string) => void>();
+    const { canvas, renderer, draw, webgl } = makeRenderer({ attached: true, onSelectService: selected });
+    draw(scene);
+    const db = screenOf(cameraOf(webgl), topOf(blockOf(scene, 'db').box));
+    const selections = (): string[] => selected.mock.calls.map(([service]) => service);
+
+    // Released where pressed, 3 px away, or 2.8 px away: db is selected each time.
+    click(canvas, db);
+    click(canvas, db, offsetBy(db, 3, 0));
+    click(canvas, db, offsetBy(db, 2, 2));
+    expect(selections()).toEqual(['db', 'db', 'db']);
+    // 4 px away is a drag, and selects nothing; nor does a press of another button, or a click off the blocks.
+    click(canvas, db, offsetBy(db, 4, 0));
+    click(canvas, db, offsetBy(db, 0, -4));
+    click(canvas, db, db, { button: 2 });
+    click(canvas, { x: 1, y: 1 });
+    expect(selections()).toEqual(['db', 'db', 'db']);
+
+    // A drag from db's block, 60 px to the right: the camera goes a tenth of a turn round to its left, and nothing is
+    // selected.
+    draw(scene);
+    const before = viewAround(cameraOf(webgl), first.target);
+    drag(canvas, db, offsetBy(db, 60, 0));
+    draw(scene);
+    const after = viewAround(cameraOf(webgl), first.target);
+    expect(after.azimuth).toBeCloseTo(before.azimuth - 36, 6);
+    expect(after.elevation).toBeCloseTo(before.elevation, 6);
+    expect(after.distance).toBeCloseTo(before.distance, 6);
+    expect(selections()).toEqual(['db', 'db', 'db']);
+
+    // In the turned view, a click where db's block now is selects it.
+    const moved = screenOf(cameraOf(webgl), topOf(blockOf(scene, 'db').box));
+    expect(Math.hypot(moved.x - db.x, moved.y - db.y)).toBeGreaterThan(4);
+    click(canvas, moved);
+    expect(selections()).toEqual(['db', 'db', 'db', 'db']);
+
+    // Once disposed of, the renderer listens no more.
+    renderer.dispose();
+    click(canvas, moved);
+    expect(selections()).toEqual(['db', 'db', 'db', 'db']);
+  });
+
+  it('[FR-M10] the cursor is grab, grabbing while dragging, and pointer over a block', async () => {
+    const net = await recorded('wwis-net');
+    const scene = reducedScene(net);
+    const { canvas, draw, webgl } = makeRenderer({ attached: true });
+    draw(scene);
+    const db = screenOf(cameraOf(webgl), topOf(blockOf(scene, 'db').box));
+    const empty = { x: 1, y: 1 };
+    expect(canvas.style.cursor, 'over the view').toBe('grab');
+
+    moveTo(canvas, db, false);
+    expect(canvas.style.cursor, 'over db').toBe('pointer');
+    moveTo(canvas, empty, false);
+    expect(canvas.style.cursor, 'off the blocks').toBe('grab');
+    moveTo(canvas, db, false);
+    expect(canvas.style.cursor, 'over db again').toBe('pointer');
+
+    // A click on db: grabbing while pressed, then a pointing hand again.
+    press(canvas, db);
+    expect(canvas.style.cursor, 'pressed on db').toBe('grabbing');
+    release(canvas, db);
+    expect(canvas.style.cursor, 'released on db').toBe('pointer');
+
+    // A drag from an empty place, over db, to another: grabbing until the release, then an open hand.
+    press(canvas, empty);
+    expect(canvas.style.cursor, 'pressed off the blocks').toBe('grabbing');
+    moveTo(canvas, db, true);
+    expect(canvas.style.cursor, 'dragged over db').toBe('grabbing');
+    moveTo(canvas, { x: 31, y: 1 }, true);
+    expect(canvas.style.cursor, 'dragged off the blocks').toBe('grabbing');
+    release(canvas, { x: 31, y: 1 });
+    expect(canvas.style.cursor, 'released off the blocks').toBe('grab');
+  });
+
+  it('[FR-M10] without reduced motion a drag slows to a stop after the pointer stops; with it, the view stops at once', async () => {
+    const net = await recorded('wwis-net');
+    const first = firstViewOf(net.layout, 4 / 3);
+
+    // With reduced motion, the view turns with the pointer, and stops when it does.
+    {
+      const scene = reducedScene(net);
+      const { canvas, draw, webgl } = makeRenderer({ attached: true });
+      draw(scene);
+      press(canvas, { x: 100, y: 100 });
+      moveTo(canvas, { x: 160, y: 100 }, true);
+      draw(scene);
+      expect(viewAround(cameraOf(webgl), first.target).azimuth, 'while dragging').toBeCloseTo(9, 6);
+      release(canvas, { x: 160, y: 100 });
+      for (let frame = 0; frame < 30; frame += 1) {
+        draw(scene);
+        expect(viewAround(cameraOf(webgl), first.target).azimuth, `frame ${frame} after the release`).toBeCloseTo(9, 6);
+      }
+    }
+
+    // Without it, the view goes on turning after the release, less at each frame, until it has turned as far.
+    {
+      const { scene } = net;
+      const { canvas, draw, webgl } = makeRenderer({ attached: true });
+      draw(scene);
+      drag(canvas, { x: 100, y: 100 }, { x: 160, y: 100 });
+      const azimuths: number[] = [];
+      for (let frame = 0; frame < 400; frame += 1) {
+        draw(scene);
+        azimuths.push(viewAround(cameraOf(webgl), first.target).azimuth);
+      }
+      expect(azimuths[0], 'the first frame after the release').toBeGreaterThan(10);
+      const turns = azimuths.slice(1).map((azimuth, i) => azimuth - azimuths[i]);
+      for (const [i, turn] of turns.slice(0, 50).entries()) {
+        expect(turn, `frame ${i + 1} turns left`).toBeLessThan(0);
+        if (i > 0) expect(Math.abs(turn), `frame ${i + 1} turns less`).toBeLessThan(Math.abs(turns[i - 1]));
+      }
+      expect(azimuths.at(-1), 'once stopped').toBeCloseTo(9, 3);
+    }
+  });
+
+  it("[FR-M10] drags and the wheel keep the view from 15° to 80° above the floors and from half to four times the first distance, and it doesn't pan", async () => {
+    const net = await recorded('wwis-net');
+    const scene = reducedScene(net);
+    const first = firstViewOf(net.layout, 4 / 3);
+    const { canvas, draw, webgl } = makeRenderer({ attached: true });
+    draw(scene);
+    const view = (): Angles => {
+      draw(scene);
+      return viewAround(cameraOf(webgl), first.target);
+    };
+    const middle = { x: 400, y: 300 };
+
+    // A drag up lowers the camera, a drag down raises it: 30 px is 18°, and they stop at 15° and 80°.
+    drag(canvas, middle, offsetBy(middle, 0, -30));
+    expect(view().elevation).toBeCloseTo(17, 6);
+    drag(canvas, middle, offsetBy(middle, 0, -300));
+    expect(view().elevation).toBeCloseTo(15, 6);
+    drag(canvas, { x: 400, y: 0 }, { x: 400, y: 600 });
+    expect(view().elevation).toBeCloseTo(80, 6);
+    expect(view().azimuth).toBeCloseTo(45, 6);
+
+    // The wheel zooms in down to half the first distance, and out up to four times it, where every floor is in view.
+    for (let i = 0; i < 60; i += 1) wheel(canvas, middle, -100);
+    expect(view().distance / first.distance).toBeCloseTo(0.5, 9);
+    for (let i = 0; i < 80; i += 1) wheel(canvas, middle, 100);
+    expect(view().distance / first.distance).toBeCloseTo(4, 9);
+    expectFloorsInView(cameraOf(webgl), scene, 'at four times the first distance');
+
+    // A drag with the right button, or with Shift, Ctrl or Meta held, which would pan: the view doesn't move.
+    const still = view();
+    const pans: PointerEventInit[] = [{ button: 2 }, { shiftKey: true }, { ctrlKey: true }, { metaKey: true }];
+    for (const init of pans) {
+      drag(canvas, middle, offsetBy(middle, 80, 50), init);
+      draw(scene);
+      const camera = cameraOf(webgl);
+      expectView(camera, first.target, still, `a drag with ${JSON.stringify(init)}`);
+      const centre = screenOf(camera, first.target);
+      expect(Math.hypot(centre.x - 400, centre.y - 300), `${JSON.stringify(init)}: the target stays in the middle`).toBeLessThan(1e-6);
+    }
   });
 });
