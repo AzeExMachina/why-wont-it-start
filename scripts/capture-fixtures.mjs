@@ -1,14 +1,17 @@
-// Records real Docker output from the demo stack (spec §10) into ui/src/test/fixtures/,
+// Records real Docker output from a demo stack (spec §10) into ui/src/test/fixtures/<set>/,
 // so the tests run on what Docker really prints (ADR-0006, NFR-9).
 //
-//   node scripts/capture-fixtures.mjs [--wait <seconds>] [--down]
+//   node scripts/capture-fixtures.mjs [--set wwis-demo|wwis-net] [--wait <seconds>] [--down]
 //
+//   --set   the fixture set to capture (default wwis-demo):
+//             wwis-demo  demo/compose.yaml, plus one plain and one one-off container; also writes the empty set
+//             wwis-net   demo/networks.yaml, the networks demo
 //   --wait  seconds the demo runs before the output is recorded (default 75)
 //   --down  take the demo stack down at the end
 //
 // Docker is called with argument arrays and no shell, so nothing needs quoting.
 // The fixtures go into a public repository: local paths and environment values
-// are removed before anything is written.
+// are removed before anything is written, the same way for every set.
 
 import { execFile, spawn } from 'node:child_process';
 import { mkdir, open, rm, writeFile } from 'node:fs/promises';
@@ -19,8 +22,14 @@ import { parseArgs, promisify } from 'node:util';
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const fixturesDir = join(repoRoot, 'ui', 'src', 'test', 'fixtures');
 
-const COMPOSE = ['compose', '-f', 'demo/compose.yaml'];
-const PROJECT = 'wwis-demo';
+/**
+ * The fixture sets this script captures: each names its Compose file, its project and its output folder
+ * (ui/src/test/fixtures/<dir>/). Only wwis-demo adds a plain container and a one-off container (FR-P2).
+ */
+const SETS = {
+  'wwis-demo': { composeFile: 'demo/compose.yaml', project: 'wwis-demo', dir: 'wwis-demo', extraContainers: true },
+  'wwis-net': { composeFile: 'demo/networks.yaml', project: 'wwis-net', dir: 'wwis-net', extraContainers: false },
+};
 const PLAIN = 'wwis-plain';
 const ONEOFF = 'wwis-oneoff';
 
@@ -143,12 +152,13 @@ function logName(container) {
   return container.Name.replace(/^\//, '');
 }
 
-async function writeDemoSet({ plainId, composeUp, eventsText, sinceSec, untilSec }) {
+/** Writes the set's folder: the project's containers, and `extraIds` (the plain container of wwis-demo). */
+async function writeSet(set, { extraIds, composeUp, eventsText, sinceSec, untilSec }) {
   const projectIds = lines(
-    (await docker(['ps', '-a', '-q', '--no-trunc', '--filter', `label=com.docker.compose.project=${PROJECT}`]))
+    (await docker(['ps', '-a', '-q', '--no-trunc', '--filter', `label=com.docker.compose.project=${set.project}`]))
       .stdout,
   );
-  const ids = [...projectIds, plainId];
+  const ids = [...projectIds, ...extraIds];
   const captured = new Set(ids);
 
   // Other containers on this machine must not end up in the fixtures.
@@ -171,7 +181,7 @@ async function writeDemoSet({ plainId, composeUp, eventsText, sinceSec, untilSec
 
   const dockerVersion = JSON.parse((await docker(['version', '--format', '{{json .}}'])).stdout);
 
-  const dir = join(fixturesDir, PROJECT);
+  const dir = join(fixturesDir, set.dir);
   await rm(dir, { recursive: true, force: true });
   await mkdir(join(dir, 'logs'), { recursive: true });
   await writeFile(join(dir, 'ids.txt'), asLines(ids));
@@ -201,38 +211,50 @@ async function writeEmptySet() {
 
 const { values } = parseArgs({
   options: {
+    set: { type: 'string', default: 'wwis-demo' },
     wait: { type: 'string', default: '75' },
     down: { type: 'boolean', default: false },
   },
 });
+const set = Object.hasOwn(SETS, values.set) ? SETS[values.set] : undefined;
+if (set === undefined) throw new Error(`--set takes one of: ${Object.keys(SETS).join(', ')}`);
 const waitSec = Number(values.wait);
 if (!Number.isFinite(waitSec) || waitSec < 0) throw new Error('--wait takes a number of seconds');
+const COMPOSE = ['compose', '-f', set.composeFile];
 
-console.log('Taking down the demo stack and what an earlier capture left behind');
+console.log(`Taking down ${set.project} and what an earlier capture left behind`);
 await docker([...COMPOSE, 'down', '-v', '--remove-orphans']);
-await docker(['rm', '-f', PLAIN, ONEOFF], { allowFailure: true });
+if (set.extraContainers) await docker(['rm', '-f', PLAIN, ONEOFF], { allowFailure: true });
 const sinceSec = Math.floor(Date.now() / 1000);
 const events = recordEvents(sinceSec);
 
 try {
-  console.log(`Starting ${PLAIN} and the demo stack (compose up is expected to report errors)`);
-  const plainId = (await docker(['run', '-d', '--name', PLAIN, 'busybox:1.36', 'sleep', '600'])).stdout.trim();
+  const extraIds = [];
+  if (set.extraContainers) {
+    console.log(`Starting ${PLAIN}`);
+    extraIds.push((await docker(['run', '-d', '--name', PLAIN, 'busybox:1.36', 'sleep', '600'])).stdout.trim());
+  }
+  console.log(`Starting ${set.project} (compose up may report errors: the demos are meant to fail)`);
   const up = await docker([...COMPOSE, 'up', '-d'], { allowFailure: true });
 
-  console.log(`Creating the one-off container ${ONEOFF}`);
-  await docker([...COMPOSE, 'run', '-d', '--name', ONEOFF, 'oneshot']);
+  if (set.extraContainers) {
+    console.log(`Creating the one-off container ${ONEOFF}`);
+    await docker([...COMPOSE, 'run', '-d', '--name', ONEOFF, 'oneshot']);
+  }
 
   console.log(`Waiting ${waitSec} s`);
   await new Promise((resolve) => setTimeout(resolve, waitSec * 1000));
   const untilSec = Math.ceil(Date.now() / 1000);
   const eventsText = await events.stop();
 
-  await writeDemoSet({ plainId, composeUp: up.stderr, eventsText, sinceSec, untilSec });
+  await writeSet(set, { extraIds, composeUp: up.stderr, eventsText, sinceSec, untilSec });
 } finally {
   await events.stop();
-  console.log(`Removing ${PLAIN} and ${ONEOFF}`);
-  await docker(['rm', '-f', PLAIN, ONEOFF], { allowFailure: true });
+  if (set.extraContainers) {
+    console.log(`Removing ${PLAIN} and ${ONEOFF}`);
+    await docker(['rm', '-f', PLAIN, ONEOFF], { allowFailure: true });
+  }
   if (values.down) await docker([...COMPOSE, 'down', '-v']);
 }
 
-await writeEmptySet();
+if (set.extraContainers) await writeEmptySet();

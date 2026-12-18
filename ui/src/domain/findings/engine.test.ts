@@ -10,6 +10,7 @@ import {
   ruleContext,
   withContainer,
 } from '../../test/demoStack';
+import { readRecordedProject } from '../../test/recordedProject';
 import { backfillTimeline } from '../backfill';
 import type { ContainerInfo, ContainerTimeline, DockerEvent, Finding, Project, Severity } from '../types';
 import { diffFindings, readySinceMs, runRules, sortFindings } from './engine';
@@ -234,6 +235,26 @@ describe('sortFindings', () => {
     ]);
     expect(findings).toEqual(before);
     expect(sortFindings([])).toEqual([]);
+  });
+
+  it('[FR-D7] the wwis-net fixtures give one finding: shop exited with code 1', async () => {
+    const { project, timelines, nowMs } = await readRecordedProject('wwis-net');
+    const shop = project.services.find(({ name }) => name === 'shop')?.containers[0];
+    if (shop === undefined) throw new Error('the wwis-net capture has no container for shop');
+
+    const findings = sortFindings(runRules(project, timelines, nowMs));
+
+    // Spec §10, networks demo: every other service is healthy or running, and nothing waits for shop.
+    expect(ordered(findings)).toEqual(['FR-D7 shop']);
+    expect(findings[0]).toMatchObject({
+      severity: 'error',
+      containerId: shop.id,
+      title: 'shop exited with code 1',
+      explanation: "shop stopped with an error and isn't restarted.",
+      nextStep: 'Read the error in the logs.',
+    });
+    // No `Error`: Docker started shop; its command failed (A13).
+    expect(findings[0].evidence).toEqual([{ label: 'Exit code', value: '1 — application error' }]);
   });
 });
 
