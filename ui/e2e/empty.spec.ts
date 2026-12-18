@@ -13,6 +13,6 @@ test('[FR-P4] with no Compose projects, shows the explanation and "docker compos
 test('[§6] a ?fake= that names no fixture set shows which sets there are, in place of the app', async ({ page }) => {
   await page.goto('/?fake=nope');
 
-  await expect(page.getByRole('alert')).toHaveText('No fixture set named "nope". Sets: empty, wwis-demo.');
+  await expect(page.getByRole('alert')).toHaveText('No fixture set named "nope". Sets: empty, wwis-demo, wwis-net.');
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(0);
 });

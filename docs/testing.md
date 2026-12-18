@@ -25,21 +25,21 @@ Docker's own extension test helper (`@docker/extension-test-helper`) is experime
 
 ## Fixtures
 
-`scripts/capture-fixtures.mjs` records real Docker output from the demo stack ([spec §10](spec.md#10-demo-stack-democomposeyaml)) into `ui/src/test/fixtures/<set>/`:
+`scripts/capture-fixtures.mjs` records real Docker output from a demo stack ([spec §10](spec.md#10-demo-stack-democomposeyaml)) into `ui/src/test/fixtures/<set>/`:
 
 | File | Content |
 |---|---|
 | `events.jsonl` | `docker events --format {{json .}}` for the capture window, limited to the captured containers |
-| `ids.txt` | the captured container ids: the demo stack, one plain container and one one-off container |
+| `ids.txt` | the captured container ids: the demo stack's, and in `wwis-demo` one plain container and one one-off container |
 | `inspect.json` | `docker inspect` of those containers |
 | `stats.jsonl` | one `docker stats --no-stream --format {{json .}}` sample |
 | `logs/<service>-<n>.txt` | `docker logs --tail 50 --timestamps` per container, stdout and stderr in the order Docker prints them; the plain and one-off containers use their container name (`wwis-plain.txt`, `wwis-oneoff.txt`) |
-| `compose-up.txt` | stderr of `docker compose up`, which is expected to report errors |
+| `compose-up.txt` | stderr of `docker compose up`, which is expected to report errors for `wwis-demo` |
 | `meta.json` | capture window, Docker version, capture date |
 
 Before writing, the script redacts the Compose working directory, config file and environment file paths, and drops environment variables other than `PATH`. Fixtures go into a public repository.
 
-Sets: `wwis-demo` (the demo stack) and `empty` (no containers). Fixtures are never edited by hand; when the demo stack or Docker's output changes, the script is run again and the diff is reviewed like code.
+Sets: `wwis-demo` (the demo stack, `node scripts/capture-fixtures.mjs`), `wwis-net` (the networks demo, `node scripts/capture-fixtures.mjs --set wwis-net --wait 30 --down`) and `empty` (no containers, written with `wwis-demo`). Fixtures are never edited by hand; when the demo stack or Docker's output changes, the script is run again and the diff is reviewed like code.
 
 The first capture confirms or corrects every assumption in [spec §13](spec.md#13-assumptions-to-confirm) before any domain logic is written.
 

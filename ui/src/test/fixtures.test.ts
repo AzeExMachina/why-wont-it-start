@@ -23,12 +23,24 @@ const REDACTED_LABELS = [
 // Spec §10: the services of demo/compose.yaml, in alphabetical order.
 const DEMO_SERVICES = ['admin', 'api', 'cache', 'db', 'docs', 'hog', 'oneshot', 'web', 'worker'];
 
+// Spec §10, networks demo: the services of demo/networks.yaml, in alphabetical order, each with its networks, which
+// Compose names after the project.
+const NET_SERVICES: Record<string, string[]> = {
+  api: ['wwis-net_app', 'wwis-net_data'],
+  cache: ['wwis-net_app'],
+  db: ['wwis-net_data'],
+  metrics: ['wwis-net_app', 'wwis-net_data', 'wwis-net_edge'],
+  proxy: ['wwis-net_app', 'wwis-net_edge'],
+  shop: ['wwis-net_edge'],
+};
+
 // Only the fields these checks read.
 interface InspectItem {
   Id: string;
   Name: string;
   State: { Running: boolean };
   Config: { Labels: Record<string, string> | null; Env: string[] | null };
+  NetworkSettings: { Networks: Record<string, unknown> | null };
 }
 
 interface EventLine {
@@ -64,19 +76,19 @@ function readJsonLines<T>(set: string, file: string): T[] {
     .map((line) => JSON.parse(line) as T);
 }
 
-function readIds(): string[] {
-  return readFixture('wwis-demo', 'ids.txt')
+function readIds(set: string): string[] {
+  return readFixture(set, 'ids.txt')
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '');
 }
 
-function readInspect(): InspectItem[] {
-  return JSON.parse(readFixture('wwis-demo', 'inspect.json')) as InspectItem[];
+function readInspect(set: string): InspectItem[] {
+  return JSON.parse(readFixture(set, 'inspect.json')) as InspectItem[];
 }
 
-function readEvents(): EventLine[] {
-  return readJsonLines<EventLine>('wwis-demo', 'events.jsonl');
+function readEvents(set: string): EventLine[] {
+  return readJsonLines<EventLine>(set, 'events.jsonl');
 }
 
 function labelsOf(container: InspectItem): Record<string, string> {
@@ -127,8 +139,8 @@ describe('recorded fixtures: wwis-demo', () => {
   });
 
   it('[NFR-9] captures the 9 demo services, one plain container and one one-off container', () => {
-    const ids = readIds();
-    const containers = readInspect();
+    const ids = readIds('wwis-demo');
+    const containers = readInspect('wwis-demo');
 
     expect(new Set(ids).size, 'ids.txt has no duplicates').toBe(ids.length);
     expect(new Set(containers.map(({ Id }) => Id))).toEqual(new Set(ids));
@@ -144,8 +156,8 @@ describe('recorded fixtures: wwis-demo', () => {
   });
 
   it('[NFR-9] events.jsonl holds events of every captured container and of no other', () => {
-    const ids = new Set(readIds());
-    const events = readEvents();
+    const ids = new Set(readIds('wwis-demo'));
+    const events = readEvents('wwis-demo');
 
     expect(events.filter(({ Type, Actor }) => Type !== 'container' || !ids.has(Actor.ID))).toEqual([]);
     // Every container was created inside the capture window, so each has at least its create event.
@@ -154,8 +166,8 @@ describe('recorded fixtures: wwis-demo', () => {
 
   it('[NFR-9] replaces the Compose path labels with /redacted in inspect.json and events.jsonl', () => {
     const labelSets = [
-      ...readInspect().map(labelsOf),
-      ...readEvents().map(({ Actor }) => Actor.Attributes ?? {}),
+      ...readInspect('wwis-demo').map(labelsOf),
+      ...readEvents('wwis-demo').map(({ Actor }) => Actor.Attributes ?? {}),
     ];
     const found = labelSets.flatMap((labels) =>
       REDACTED_LABELS.filter((name) => name in labels).map((name) => ({ name, value: labels[name] })),
@@ -166,7 +178,7 @@ describe('recorded fixtures: wwis-demo', () => {
   });
 
   it("[NFR-9] keeps only PATH in each container's environment", () => {
-    const containers = readInspect();
+    const containers = readInspect('wwis-demo');
     const env = (container: InspectItem) => container.Config.Env ?? [];
     // Names only, so a failure doesn't print the values.
     const extra = containers.flatMap((c) =>
@@ -181,7 +193,7 @@ describe('recorded fixtures: wwis-demo', () => {
   });
 
   it('[NFR-9] stats.jsonl has one sample for each running container', () => {
-    const running = readInspect()
+    const running = readInspect('wwis-demo')
       .filter(({ State }) => State.Running)
       .map(({ Id }) => Id);
     const samples = readJsonLines<StatsLine>('wwis-demo', 'stats.jsonl');
@@ -193,7 +205,7 @@ describe('recorded fixtures: wwis-demo', () => {
   });
 
   it('[NFR-9] has a log file for every captured container, named <service>-<n> for service containers', () => {
-    const containers = readInspect();
+    const containers = readInspect('wwis-demo');
     const logs = filesUnder(fixturePath('wwis-demo', 'logs')).map((path) => basename(path));
     const serviceLogs = containers
       .filter(isServiceContainer)
@@ -210,6 +222,42 @@ describe('recorded fixtures: wwis-demo', () => {
     expect(meta.untilSec).toBeGreaterThan(meta.sinceSec);
     expect(meta.dockerVersion).toMatchObject({ Client: expect.any(Object), Server: expect.any(Object) });
     expect(Number.isNaN(Date.parse(meta.capturedAt)), 'capturedAt is a date').toBe(false);
+  });
+});
+
+describe('recorded fixtures: wwis-net', () => {
+  it('[NFR-9] the wwis-net set has the 6 services of spec §10, on their networks, and no local path', () => {
+    const ids = readIds('wwis-net');
+    const containers = readInspect('wwis-net');
+    const events = readEvents('wwis-net');
+    const services = containers
+      .map((c) => ({
+        project: labelsOf(c)[PROJECT],
+        service: labelsOf(c)[SERVICE],
+        oneoff: labelsOf(c)[ONEOFF] === 'True',
+        networks: Object.keys(c.NetworkSettings.Networks ?? {}).sort(),
+      }))
+      .sort((a, b) => a.service.localeCompare(b.service));
+    const files = filesUnder(fixturePath('wwis-net', ''));
+    const leaks = files.flatMap((file) =>
+      localPathsIn(readFileSync(file, 'utf8')).map((path) => `${relative(fixturesDir, file)}: ${path}`),
+    );
+    const pathLabels = [...containers.map(labelsOf), ...events.map(({ Actor }) => Actor.Attributes ?? {})].flatMap(
+      (labels) => REDACTED_LABELS.filter((name) => name in labels).map((name) => labels[name]),
+    );
+
+    // One container for each service, created by compose up, and nothing of any other container.
+    expect(new Set(ids).size, 'ids.txt has no duplicates').toBe(ids.length);
+    expect(new Set(containers.map(({ Id }) => Id))).toEqual(new Set(ids));
+    expect(services).toEqual(
+      Object.entries(NET_SERVICES).map(([service, networks]) => ({ project: 'wwis-net', service, oneoff: false, networks })),
+    );
+    expect(events.filter(({ Type, Actor }) => Type !== 'container' || !ids.includes(Actor.ID))).toEqual([]);
+    expect(new Set(events.map(({ Actor }) => Actor.ID))).toEqual(new Set(ids));
+    // Redacted as the wwis-demo set is.
+    expect(pathLabels.length, 'Compose sets the path labels').toBeGreaterThan(0);
+    expect(pathLabels.filter((value) => value !== '/redacted')).toEqual([]);
+    expect(leaks).toEqual([]);
   });
 });
 

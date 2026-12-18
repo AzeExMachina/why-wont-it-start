@@ -7,7 +7,7 @@ import demoInspectRaw from '../test/fixtures/wwis-demo/inspect.json?raw';
 import demoMetaRaw from '../test/fixtures/wwis-demo/meta.json?raw';
 import { listContainerIdsCommand } from './commands';
 import { DdClientGateway } from './ddClientGateway';
-import { FakeDockerGateway } from './fakeGateway';
+import { FakeDockerGateway, loadFixtureSet } from './fakeGateway';
 import { selectGateway } from './selectGateway';
 
 const nonBlank = (raw: string): string[] => raw.split('\n').filter((line) => line !== '');
@@ -133,6 +133,28 @@ describe('selectGateway', () => {
     expect(lines).toEqual(DEMO_PROJECT_LINES);
   });
 
+  it('[§6] ?fake=wwis-net uses the wwis-net set', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: BROWSER_MS });
+    openPage('?fake=wwis-net');
+
+    const { gateway, now } = await selectGateway();
+
+    expect(gateway).toBeInstanceOf(FakeDockerGateway);
+    // ps lists the containers of the networks demo (spec §10), and inspect gives theirs.
+    const items = (await gateway.inspect(await gateway.listContainerIds())) as {
+      Config: { Labels: Record<string, string> };
+    }[];
+    expect(items.map(({ Config }) => Config.Labels['com.docker.compose.project'])).toEqual(Array(6).fill('wwis-net'));
+    expect(items.map(({ Config }) => Config.Labels['com.docker.compose.service']).sort()).toEqual([
+      'api', 'cache', 'db', 'metrics', 'proxy', 'shop',
+    ]);
+    // The clock starts at the end of the wwis-net capture.
+    const { meta } = await loadFixtureSet('wwis-net');
+    const { untilSec } = JSON.parse(meta ?? '{}') as { untilSec?: number };
+    expect(untilSec, 'meta.json of wwis-net has untilSec').toEqual(expect.any(Number));
+    expect(now()).toBe((untilSec ?? Number.NaN) * 1000);
+  });
+
   it("[§6] a set without meta.json (empty) reads the browser's clock", async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: BROWSER_MS });
     openPage('?fake=empty');
@@ -151,7 +173,7 @@ describe('selectGateway', () => {
     for (const name of ['nope', '']) {
       openPage(`?fake=${name}`);
       await expect(selectGateway(), `?fake=${name}`).rejects.toMatchObject({
-        message: `No fixture set named "${name}". Sets: empty, wwis-demo.`,
+        message: `No fixture set named "${name}". Sets: empty, wwis-demo, wwis-net.`,
       });
     }
     expect(client.docker.cli.exec).not.toHaveBeenCalled();
