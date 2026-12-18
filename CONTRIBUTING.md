@@ -84,6 +84,8 @@ The commands, layers and conventions are in the [testing strategy](docs/testing.
 
 Versions follow [ADR-0008](docs/adr/0008-react-18-mui-6-docker-theme-vite.md): React 18 and MUI v6, as supported by Docker's MUI theme. Peer-dependency adjustments are recorded here.
 
+- **Three.js** (`three`, and `@types/three` at the same release) draws the 3D map ([ADR-0013](docs/adr/0013-show-the-map-in-3d-with-a-floor-for-each-network.md)). Both are pinned with `~` to 0.187, so only patch releases come in. Three.js breaks things between minor releases (see its migration guide), so moving both to a new release is a pull request of its own, with nothing else in it.
+
 ## Release
 
 ```powershell

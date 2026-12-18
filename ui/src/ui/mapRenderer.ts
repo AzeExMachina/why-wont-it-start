@@ -14,10 +14,13 @@ export interface MapViewport {
   pixelRatio: number;
 }
 
-/** Draws the map on one canvas, from when it is made for that canvas until it is disposed of (ADR-0013). */
-export interface MapRenderer {
+/**
+ * Draws the map on one canvas, from when it is made for that canvas until it is disposed of (ADR-0013): the 2D map's
+ * scene, or another, such as the 3D map's (threeRenderer.ts).
+ */
+export interface MapRenderer<Scene = MapScene> {
   /** Draws a frame of the scene. */
-  draw(scene: MapScene, viewport: MapViewport, theme: Theme): void;
+  draw(scene: Scene, viewport: MapViewport, theme: Theme): void;
   /** The canvas's size: given before the first frame, and before the next frame each time it changes. */
   resize(viewport: MapViewport): void;
   /** The service shown at a point of the canvas, in CSS pixels from its top left corner, if any. */
@@ -27,7 +30,7 @@ export interface MapRenderer {
 }
 
 /** Makes a renderer for a canvas. A canvas keeps the first kind of context it gives, so it gets one renderer only. */
-export type MapRendererFactory = (canvas: HTMLCanvasElement) => MapRenderer;
+export type MapRendererFactory<Scene = MapScene> = (canvas: HTMLCanvasElement) => MapRenderer<Scene>;
 
 /** Room around a group's columns, inside the layout's margin. */
 const GROUP_PADDING = 8;
