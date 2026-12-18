@@ -7,6 +7,9 @@
 // the calls of one animation frame and map them back to the layout's CSS pixels, whatever transform the map draws with.
 // Vitest's fake timers move the clock that the store and the map read, and run requestAnimationFrame every 16 ms.
 // jsdom lays nothing out, so the width of the map's area comes from a stand-in ResizeObserver.
+//
+// The map makes its renderer with the factory it is given, the 2D one (canvasRenderer) by default (ADR-0013). To see
+// the renderer's lifecycle, a test gives it a factory that makes the real 2D renderer and records what it is asked.
 import { DockerMuiV6ThemeProvider } from '@docker/docker-mui-theme';
 import { useTheme, type Theme } from '@mui/material/styles';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
@@ -29,6 +32,7 @@ import {
   withOtherProject,
   withSecondCache,
 } from '../test/storeOnFixtures';
+import { canvasRenderer, type MapRenderer, type MapViewport } from './mapRenderer';
 import { MapView } from './MapView';
 import { phaseColour } from './phaseColour';
 
@@ -184,6 +188,7 @@ interface MapProps {
   active?: boolean;
   selectedService?: string;
   onSelectService?: (service: string) => void;
+  createRenderer?: (canvas: HTMLCanvasElement) => MapRenderer;
 }
 
 /** The map of the store's project, `active` unless said otherwise, and the theme it is drawn with. */
@@ -193,7 +198,7 @@ function renderMap(store: ProjectStore, now: () => number, props: MapProps = {})
     theme = useTheme();
     return null;
   }
-  const ui = ({ active = true, selectedService, onSelectService }: MapProps) => (
+  const ui = ({ active = true, selectedService, onSelectService, createRenderer }: MapProps) => (
     <DockerMuiV6ThemeProvider>
       <ThemeProbe />
       <MapView
@@ -202,6 +207,7 @@ function renderMap(store: ProjectStore, now: () => number, props: MapProps = {})
         active={active}
         selectedService={selectedService}
         onSelectService={onSelectService}
+        createRenderer={createRenderer}
       />
     </DockerMuiV6ThemeProvider>
   );
@@ -222,6 +228,45 @@ const nodeButtons = (): HTMLElement[] => within(nodeList()).getAllByRole('button
 /** The button over a service's node: its name starts with the service's. */
 const nodeButton = (service: string): HTMLElement =>
   within(nodeList()).getByRole('button', { name: new RegExp(`^${service}, `) });
+
+// ---- The map's renderers -------------------------------------------------------------------------------------------
+
+/** A renderer the map made: the canvas it was made for, what it was asked to do in order, and the sizes it was given. */
+interface MadeRenderer {
+  canvas: HTMLCanvasElement;
+  calls: ('draw' | 'resize' | 'dispose')[];
+  resizedTo: MapViewport[];
+}
+
+/** A renderer factory that makes the real 2D renderer (canvasRenderer) and records each renderer it makes. */
+function recordingRenderers() {
+  const made: MadeRenderer[] = [];
+  const createRenderer = (canvas: HTMLCanvasElement): MapRenderer => {
+    const renderer = canvasRenderer(canvas);
+    const record: MadeRenderer = { canvas, calls: [], resizedTo: [] };
+    made.push(record);
+    return {
+      draw(scene, viewport, theme) {
+        record.calls.push('draw');
+        renderer.draw(scene, viewport, theme);
+      },
+      resize(viewport) {
+        record.calls.push('resize');
+        record.resizedTo.push(viewport);
+        renderer.resize(viewport);
+      },
+      dispose() {
+        record.calls.push('dispose');
+        renderer.dispose();
+      },
+    };
+  };
+  return { createRenderer, made };
+}
+
+/** How many times a renderer was asked to `call`. */
+const countOf = ({ calls }: MadeRenderer, call: MadeRenderer['calls'][number]): number =>
+  calls.filter((made) => made === call).length;
 
 // ---- Reading the canvas --------------------------------------------------------------------------------------------
 
@@ -783,6 +828,64 @@ describe('MapView', () => {
     await wait(1000);
     expect(frames).toHaveBeenCalledTimes(askedBeforeUnmount);
     expect(drawn(last)).toEqual([]);
+  });
+
+  it('[FR-M4] the map creates one renderer for its canvas and disposes of it when the map goes', async () => {
+    const area = stubMapArea(1000);
+    stubDevicePixelRatio(2);
+    const { store, now } = await chosenProject();
+    const twoD = recordingRenderers();
+    const view = renderMap(store, now, { createRenderer: twoD.createRenderer });
+    await wait(10 * FRAME_MS);
+
+    // One renderer, made for the map's canvas: it learns its size, then draws the frames.
+    expect(twoD.made).toHaveLength(1);
+    const [first] = twoD.made;
+    expect(first.canvas).toBe(canvas());
+    expect(first.calls[0]).toBe('resize');
+    expect(first.resizedTo.at(-1)).toEqual({ scale: 1, pixelRatio: 2 });
+    expect(countOf(first, 'draw')).toBeGreaterThanOrEqual(10);
+
+    // The tab is hidden, then shown again: the same renderer stops drawing, then draws again; it is kept, not made again.
+    view.rerender({ active: false, createRenderer: twoD.createRenderer });
+    const drawnWhileShown = countOf(first, 'draw');
+    await wait(1000);
+    expect(countOf(first, 'draw')).toBe(drawnWhileShown);
+    view.rerender({ active: true, createRenderer: twoD.createRenderer });
+    await wait(10 * FRAME_MS);
+    expect(countOf(first, 'draw')).toBeGreaterThanOrEqual(drawnWhileShown + 10);
+    expect(twoD.made).toHaveLength(1);
+    expect(countOf(first, 'dispose')).toBe(0);
+
+    // The area narrows to half the layout's width: the same canvas, and its renderer is resized to it.
+    area.resize(248);
+    await wait(FRAME_MS);
+    expect(canvas()).toBe(first.canvas);
+    expect(twoD.made).toHaveLength(1);
+    expect(first.resizedTo.at(-1)).toEqual({ scale: 0.5, pixelRatio: 2 });
+
+    // Another factory, as the other view gives: a new canvas, since one canvas can't hold both kinds of context, and a
+    // renderer made for it that learns its size; the first renderer goes with its canvas and is asked nothing more.
+    const other = recordingRenderers();
+    view.rerender({ active: true, createRenderer: other.createRenderer });
+    await wait(10 * FRAME_MS);
+    expect(first.canvas).not.toBeInTheDocument();
+    expect(countOf(first, 'dispose')).toBe(1);
+    expect(first.calls.at(-1)).toBe('dispose');
+    expect(twoD.made).toHaveLength(1);
+    expect(other.made).toHaveLength(1);
+    const [second] = other.made;
+    expect(second.canvas).toBe(canvas());
+    expect(second.calls[0]).toBe('resize');
+    expect(second.resizedTo.at(-1)).toEqual({ scale: 0.5, pixelRatio: 2 });
+    expect(countOf(second, 'draw')).toBeGreaterThanOrEqual(10);
+
+    // The map goes: its renderer is disposed of, once, and asked nothing more.
+    view.unmount();
+    await wait(1000);
+    expect(countOf(second, 'dispose')).toBe(1);
+    expect(second.calls.at(-1)).toBe('dispose');
+    expect(other.made).toHaveLength(1);
   });
 
   it("[FR-M5] the selected service's node has a 3 px border in the primary colour and a pressed button", async () => {
