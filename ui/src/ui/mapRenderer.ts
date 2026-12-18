@@ -1,7 +1,8 @@
 // Draws the service map's scene (mapScene.ts) on a 2D canvas (FR-M1–FR-M3, FR-M5; ADR-0007), in the theme's colours so
 // it follows light and dark mode. The scene is in the layout's CSS pixels; the renderer scales it to the canvas's
-// device pixels. The map view asks for a renderer and calls draw at each animation frame, so a renderer of another
-// kind, such as a 3D one, can take this one's place.
+// device pixels. The map view makes a renderer for its canvas with a factory, tells it its size, has it draw at each
+// animation frame and disposes of it when the canvas goes, so a renderer of another kind, such as a 3D one, can take
+// this one's place (ADR-0013).
 import { alpha, type Theme } from '@mui/material/styles';
 import { MAP_HEADER_HEIGHT } from '../domain/layout';
 import type { Box, MapScene, Point, SceneEdge, SceneNode } from './mapScene';
@@ -13,9 +14,20 @@ export interface MapViewport {
   pixelRatio: number;
 }
 
+/** Draws the map on one canvas, from when it is made for that canvas until it is disposed of (ADR-0013). */
 export interface MapRenderer {
+  /** Draws a frame of the scene. */
   draw(scene: MapScene, viewport: MapViewport, theme: Theme): void;
+  /** The canvas's size: given before the first frame, and before the next frame each time it changes. */
+  resize(viewport: MapViewport): void;
+  /** The service shown at a point of the canvas, in CSS pixels from its top left corner, if any. */
+  pick?(point: Point): string | undefined;
+  /** Frees what the renderer holds. It is asked nothing more. */
+  dispose(): void;
 }
+
+/** Makes a renderer for a canvas. A canvas keeps the first kind of context it gives, so it gets one renderer only. */
+export type MapRendererFactory = (canvas: HTMLCanvasElement) => MapRenderer;
 
 /** Room around a group's columns, inside the layout's margin. */
 const GROUP_PADDING = 8;
@@ -155,6 +167,12 @@ export function canvasRenderer(canvas: HTMLCanvasElement): MapRenderer {
       for (const node of scene.nodes) drawPulse(ctx, node, theme);
       for (const node of scene.nodes) drawNode(ctx, node, theme);
       for (const edge of scene.edges) drawArrowLabel(ctx, edge, theme);
+    },
+    resize() {
+      // The map view sizes the canvas, and each frame sets its transform from the viewport.
+    },
+    dispose() {
+      // A 2D context holds nothing to free.
     },
   };
 }
