@@ -85,6 +85,10 @@ export interface MapScene3d {
   floors: SceneFloor[];
   blocks: SceneBlock[];
   arrows: SceneArrow[];
+  /** The size of the layout's box, whose centre the first view looks at (spec §7, "3D camera"). */
+  size: { width: number; depth: number; height: number };
+  /** The user prefers reduced motion: the camera's moves and drags don't ease (FR-M10). */
+  reducedMotion: boolean;
 }
 
 /** What the 3D map is drawn from: what the 2D map is, and the services the pointer and the focus are on (FR-M11). */
@@ -189,5 +193,7 @@ export function mapScene3d(input: MapInput3d, layout: MapLayout3d, nowMs: number
       const toBlock = blockOf.get(link.to);
       return fromBlock === undefined || toBlock === undefined ? [] : [sceneArrow(link, fromBlock, toBlock)];
     }),
+    size: { width: layout.width, depth: layout.depth, height: layout.height },
+    reducedMotion: input.reducedMotion,
   };
 }
