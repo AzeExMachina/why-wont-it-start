@@ -27,6 +27,9 @@ When `docker compose up` leaves a stack half-broken, finding out why means jumpi
 3. See the evidence for each finding (exit code and its meaning, healthcheck output, error text, last log lines) without leaving the tab.
 4. A live **map** of the project's services, grouped by network, with dependencies and CPU/memory, rendered smoothly.
 
+**Goals (v0.2)**
+5. A **3D view** of the map, with a floor for each network, so it shows at a glance which services share a network, and which depend on a service they share no network with.
+
 **Non-goals (v0.1)**
 - Changing anything: no start, stop, restart or delete. The extension is read-only (NFR-1, [ADR-0004](adr/0004-read-only-by-design.md)).
 - Image pull or build failures (no container exists yet, so there is nothing to observe).
@@ -130,23 +133,56 @@ Findings carry no log lines: each finding opens the log peek of its container (F
 - **FR-C2 — Clean up.** Switching project closes the previous event stream and stops stats sampling. (Docker Desktop also kills these processes when the extension tab closes.)
 - **FR-C3 — Errors.** A failed Docker command shows a non-blocking alert with the command name and its stderr; the rest of the UI keeps working. Each error the store keeps (§8, "Errors") is an alert between the header and the project picker, after the reconnect text (FR-C1), oldest first, titled with the command's name, `docker inspect failed`, above its stderr as Docker wrote it; a failed `logs` command shows in the log peek instead (FR-L1). An alert goes when its command next succeeds, and a `docker stats failed` alert also when stats sampling stops (§8, "Stats"). Its `Close` button hides it while the command keeps failing with the same stderr: the store renews the error at each failure, and the recheck (§8) runs `inspect` every 2 s. The alert shows again when the command fails with another stderr, or fails again after a success.
 
+### 4.7 3D map (FR-M7–FR-M12) — should-have for 0.2
+
+The Map tab can also show the project in 3D, as a building with a floor for each network: each service stands on the floor of its first network, and a pillar joins it to the floors of its other networks. So the 3D view shows which services share a network, which the 2D map shows only as badges (FR-M1). The 2D map stays the default and the fallback. The geometry is in §7, "3D map layout"; the reasoning in [ADR-0013](adr/0013-show-the-map-in-3d-with-a-floor-for-each-network.md).
+
+- **FR-M7 — 2D or 3D.** Above the map, on the right, a group of two toggle buttons named `Map view` chooses `2D` or `3D`: the chosen one is pressed (`aria-pressed`), and each shows an icon and its text. `2D` is chosen at first.
+  - The choice is remembered for the next visit in `localStorage`, inside try/catch; failing to read or store it is silent, as for FR-P3.
+  - Switching keeps the selected service (FR-M5). The `Selected:` row and the legend (FR-M6) stay under the map in both views.
+  - The 3D view's code is loaded the first time `3D` is chosen (NFR-2, NFR-3). Until it is ready, the map's area shows a progress spinner and `Loading the 3D view…`, announced as a status.
+  - While the Map tab is hidden, the 3D view draws nothing and stats aren't sampled, as for the 2D map (FR-M4).
+- **FR-M8 — Floors and blocks.** The 3D view draws the project's 3D layout (§7) on a transparent canvas, in the theme's colours, so it follows light and dark mode:
+  - each **floor** as a thin translucent plate at its height, with its network's name (`no network` for the floor without one) written on the plate at its front left corner;
+  - each **service** as a block `MAP3D_BLOCK = 112` units square, centred on its cell and standing on its floor: `MAP3D_BLOCK_HEIGHT = 64` high while its first container runs (current phase `starting`, `running`, `healthy` or `unhealthy`), and lying flat, `MAP3D_DOWN_HEIGHT = 8` high, otherwise, so a service that is down looks down from any angle. It has the colour of its first container's phase, the timeline's (FR-T2);
+  - above each block, its **label**: the lines of its 2D node (FR-M3), its phase in words among them, turned to face the camera and drawn over everything else, so no floor hides it;
+  - for a service on several networks, a **pillar** from the top of its block up to the highest floor of its networks, and a **pad**, a flat ring as wide as the block, where the pillar meets each of its other networks' floors;
+  - its **pulse** (FR-M3) as a flat ring on its floor around the block, as wide beyond the block's edge as the 2D halo; none without stats, at 0 % or with reduced motion;
+  - the **selected** service's block (FR-M5) outlined in the theme's primary colour, and the block under the pointer, or whose list button has focus (FR-M11), outlined in the text colour.
+- **FR-M9 — Arrows between floors.** An arrow for each dependency (FR-M2), dashed for `service_started`, with its head at the dependency.
+  - When the two services share a network, the arrow runs on the lowest floor they share: an arc from where the service is on that floor (the top of its block, or its pad) to where the dependency is, rising `MAP3D_ARC_HEIGHT = 48` above the higher of its ends, with its condition written at the top of the arc.
+  - When they share no network, the arrow is a straight line from the top of one block to the top of the other, in the theme's error colour, and its label adds the fact: `service_started · no shared network`. In the networks demo (§10), `shop`'s arrow to `api` is drawn this way.
+  - Under the 3D view, the legend (FR-M6) adds: "Each floor is a network. A pillar joins a service to its other networks."
+- **FR-M10 — Camera.** The first view looks at the centre of the layout from 45° to the right of the front and 35° above the floors, from far enough that every floor fits in the view.
+  - Dragging on the view turns it around that centre: sideways, and up and down between 15° and 80° above the floors. The mouse wheel or a pinch zooms, from half to four times the first distance. The view doesn't pan.
+  - Every move can also be made with single clicks (WCAG 2.2, 2.5.7). In the bottom right corner of the view, on a raised surface that stays readable over the scene, three groups of icon buttons: `Zoom in` and `Zoom out` (by 1.25 times); `Rotate left` and `Rotate right` (by 45°), `Tilt up` and `Tilt down` (by 15°); and `Reset view`, back to the first view. Each button has its name as accessible name and as tooltip, is at least 24 × 24 CSS pixels (WCAG 2.2, 2.5.8), and is disabled at its limit.
+  - The icons are Material Symbols (Outlined), made like the app's other icons (`ui/icons.tsx`): `grid_view` and `view_in_ar` for `2D` and `3D` (FR-M7); `add`, `remove`, `rotate_left`, `rotate_right`, `expand_less`, `expand_more` and `fit_screen` for the view's buttons.
+  - Over the view, the pointer is an open hand, a closed hand while dragging, and a pointing hand over a block.
+  - A button's move eases over 300 ms. With `prefers-reduced-motion: reduce`, it happens at once, and a drag stops as soon as the pointer stops.
+  - Under the view, a hint: `Drag to rotate · Scroll to zoom · Click a block to select it`.
+  - The view is as wide as its area beside the list (FR-M11), and ¾ as high as it is wide, between 360 and 640 px.
+- **FR-M11 — Services list and selection.** On the left of the 3D view, or above it when the map's area is narrower than 600 px, a visible list named `Services on the map` holds a button for each service, in the order of the 3D layout's blocks. Each shows the service's name and, under it, its phase in words beside a dot in the phase's colour. Its accessible name is that of the service's 2D button (FR-M3), and it is pressed (`aria-pressed`) for the selected service. The list scrolls when it is taller than the view.
+  - Activating a list button, or clicking a block (a press and release less than 4 px apart, so a drag selects nothing), selects the service as FR-M5 says: `Selected: api`, its `Logs` buttons, and its entry marked in the timeline.
+  - Focus on a list button, or the pointer over it, outlines its block (FR-M8); the pointer over a block highlights its list button. So the list and the scene can always be matched.
+- **FR-M12 — Without WebGL.** When the 3D view can't get a WebGL 2 context, or loses the one it has, the map shows the 2D view with an info alert above it: `The 3D view needs WebGL, which isn't available here, so the map is shown in 2D.` The `3D` button is then disabled, with the same sentence as its tooltip. The remembered choice (FR-M7) doesn't change, so the 3D view comes back where WebGL works.
+
 ## 5. Non-functional requirements
 
 - **NFR-1 — Read-only.** The extension only runs these Docker CLI subcommands: `ps`, `inspect`, `events`, `stats`, `logs`. The command builder rejects anything else (tested).
-- **NFR-2 — Private.** No network calls other than the local Docker CLI through the Extensions SDK. No telemetry, no accounts.
-- **NFR-3 — Performance.** Works with projects of up to 50 containers: timeline and map keep 60 fps on a typical laptop; JS work per animation frame under 8 ms; one stats process at a time.
+- **NFR-2 — Private.** No network calls other than the local Docker CLI through the Extensions SDK. No telemetry, no accounts. Code the app loads later, such as the 3D view's (FR-M7), comes from the extension's own files in its image, not from the network.
+- **NFR-3 — Performance.** Works with projects of up to 50 containers: timeline and map keep 60 fps on a typical laptop; JS work per animation frame under 8 ms; one stats process at a time. The 3D view (FR-M7) meets the same targets with 50 services: it updates its objects in place from frame to frame instead of rebuilding them, and its code isn't part of the first load.
 - **NFR-4 — Look and accessibility.** Uses the official Docker MUI theme (`DockerMuiV6ThemeProvider`, MUI v6), works in light and dark mode, meets WCAG AA contrast, is usable with the keyboard, never relies on colour alone.
 - **NFR-5 — Platforms.** Docker Desktop on Windows (primary development platform), macOS and Linux.
 - **NFR-6 — Code quality.** TypeScript `strict`. The `domain/` folder has no imports from React, MUI or the Extensions SDK. Line coverage ≥ 90 % in `domain/` and ≥ 80 % overall.
 - **NFR-7 — Robust parsing.** Malformed or unexpected CLI output never crashes the UI: bad lines are skipped and counted, and the count is visible in a debug panel. A bad line is one that can't be read: not JSON, or JSON without the fields the parser needs (for `docker events`, see "Event lines" in §7). Blank lines and well-formed output the extension doesn't use, such as the healthchecks' `exec_*` events, are dropped without being counted, so the count shows only real problems. The debug panel is hidden until its `Debug` button opens it, and lists the counts the store keeps (§8, "Skipped input"): `Skipped event lines`, `Skipped inspect items`, `Skipped dependencies` and `Skipped stats lines`, each with its number.
 - **NFR-8 — Packaging.** The image passes `docker extension validate` and declares every required label (§9).
-- **NFR-9 — Recorded fixtures.** Unit and component tests run on real Docker output that `scripts/capture-fixtures.mjs` records from the demo stack (§10, [ADR-0006](adr/0006-test-against-recorded-docker-output.md)): a `wwis-demo` set with the demo's containers, one plain container and one one-off container, and an `empty` set. The fixtures are public, so the script keeps only the captured containers' events and removes personal data before writing: the values of `com.docker.compose.project.working_dir`, `com.docker.compose.project.config_files` and `com.docker.compose.project.environment_file` become `/redacted` wherever they appear, `Config.Env` keeps only `PATH`, and no file contains a local path.
+- **NFR-9 — Recorded fixtures.** Unit and component tests run on real Docker output that `scripts/capture-fixtures.mjs` records from the demo stack (§10, [ADR-0006](adr/0006-test-against-recorded-docker-output.md)): a `wwis-demo` set with the demo's containers, one plain container and one one-off container, a `wwis-net` set with the networks demo's containers (§10), and an `empty` set. The fixtures are public, so the script keeps only the captured containers' events and removes personal data before writing: the values of `com.docker.compose.project.working_dir`, `com.docker.compose.project.config_files` and `com.docker.compose.project.environment_file` become `/redacted` wherever they appear, `Config.Env` keeps only `PATH`, and no file contains a local path.
 
 ## 6. Architecture
 
 Frontend-only extension: a React app that Docker Desktop shows in a dashboard tab and that talks to Docker through the Extensions SDK client (`@docker/extension-api-client`).
 
-The reasoning behind this design is in the decision records: frontend only ([0002](adr/0002-frontend-only-extension.md)), Docker CLI through the SDK ([0003](adr/0003-docker-cli-through-the-extensions-sdk.md)), read-only ([0004](adr/0004-read-only-by-design.md)), pure domain core behind a gateway ([0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)), recorded fixtures and contract tests ([0006](adr/0006-test-against-recorded-docker-output.md)), DOM timeline and canvas map ([0007](adr/0007-dom-timeline-canvas-map.md)), React 18, MUI v6 and Vite ([0008](adr/0008-react-18-mui-6-docker-theme-vite.md)), stand-in theme options outside Docker Desktop ([0010](adr/0010-stand-in-docker-theme-outside-docker-desktop.md)).
+The reasoning behind this design is in the decision records: frontend only ([0002](adr/0002-frontend-only-extension.md)), Docker CLI through the SDK ([0003](adr/0003-docker-cli-through-the-extensions-sdk.md)), read-only ([0004](adr/0004-read-only-by-design.md)), pure domain core behind a gateway ([0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)), recorded fixtures and contract tests ([0006](adr/0006-test-against-recorded-docker-output.md)), DOM timeline and canvas map ([0007](adr/0007-dom-timeline-canvas-map.md)), React 18, MUI v6 and Vite ([0008](adr/0008-react-18-mui-6-docker-theme-vite.md)), stand-in theme options outside Docker Desktop ([0010](adr/0010-stand-in-docker-theme-outside-docker-desktop.md)), the 3D map ([0013](adr/0013-show-the-map-in-3d-with-a-floor-for-each-network.md)) and how it is tested ([0014](adr/0014-test-the-3d-map-without-a-gpu.md)).
 
 ```
 ┌───────────────────────────── Docker Desktop tab ─────────────────────────────┐
@@ -171,7 +207,7 @@ The reasoning behind this design is in the decision records: frontend only ([000
 - The SDK cannot chain commands or use pipes in one call, so multi-step reads (ids → inspect) are separate calls.
 - Outside Docker Desktop (no `window.ddClient`) or with `?fake=<fixture-set>` in the URL, the app runs in **fake mode**: it uses `FakeDockerGateway`. This powers the browser e2e tests and lets the UI be developed in a normal browser. `docker/selectGateway.ts` chooses the gateway once, when the page loads: the fixture set that `?fake=` names, else `wwis-demo` when there is no `window.ddClient`, else `DdClientGateway` on `createDockerDesktopClient()`.
   - In fake mode the store, the views and the fake read one clock. It reads the end of the set's capture window (`untilSec` in its `meta.json`) when the page loads, and moves with the browser's clock from there, as in the component tests: the app sees the stack as Docker answered at the end of the capture, so the findings and their order are those of the golden test (FR-D10). A set without `meta.json`, such as `empty`, uses the browser's clock.
-  - A `?fake=` that names no fixture set shows `No fixture set named "<name>". Sets: empty, wwis-demo.` in place of the app, and reads nothing.
+  - A `?fake=` that names no fixture set shows `No fixture set named "<name>". Sets: empty, wwis-demo, wwis-net.` in place of the app, and reads nothing.
 - Docker Desktop injects the theme options that `DockerMuiV6ThemeProvider` reads (`window.__ddMuiV6Themes`). Outside Docker Desktop, the tests and fake mode define stand-in options (MUI's default light and dark palettes) before rendering, and never overwrite injected ones ([ADR-0010](adr/0010-stand-in-docker-theme-outside-docker-desktop.md)).
 
 **Folder layout**
@@ -183,6 +219,7 @@ docker-why-is-not-starting-extension/
 ├─ Dockerfile · metadata.json · icon.svg
 ├─ demo/compose.yaml            # the scenarios in §10
 ├─ demo/many.yaml               # 50 containers, for NFR-3
+├─ demo/networks.yaml           # three networks, for the 3D map (§10)
 ├─ scripts/capture-fixtures.mjs # records real Docker output into fixtures
 └─ ui/
    ├─ index.html · package.json · tsconfig.json · vite.config.ts
@@ -190,7 +227,7 @@ docker-why-is-not-starting-extension/
    ├─ src/
    │  ├─ main.tsx · App.tsx
    │  ├─ domain/   types.ts events.ts projects.ts dependencies.ts timeline.ts
-   │  │            backfill.ts exitCodes.ts stats.ts layout.ts
+   │  │            backfill.ts exitCodes.ts stats.ts layout.ts layout3d.ts
    │  │            findings/ engine.ts rules/*.ts
    │  ├─ docker/   gateway.ts commands.ts ddClientGateway.ts fakeGateway.ts
    │  ├─ state/    projectStore.ts useProjectStore.ts useStatsSampler.ts
@@ -302,6 +339,34 @@ export interface MapEdge {            // one depends_on (FR-M2)
 }
 
 export interface MapLayout { groups: MapGroup[]; nodes: MapNode[]; edges: MapEdge[]; width: number; height: number; }
+
+export interface MapFloor {           // one network's floor in the 3D map (FR-M8)
+  network?: string;                   // left out for the floor of services without a network
+  level: number;                      // 0 at the bottom
+  x: number; z: number;               // its plate's left and front edges on the ground plan
+  width: number; depth: number;
+}
+
+export interface MapBlock {           // one service in the 3D map (FR-M8)
+  service: string;
+  level: number;                      // the floor it stands on: its first network's
+  levels: number[];                   // the floors of all its networks, from the bottom; level is the first
+  x: number; z: number;               // the centre of its cell on the ground plan
+}
+
+export interface MapLink {            // one depends_on in the 3D map (FR-M9)
+  from: string;                       // the service that depends
+  to: string;                         // the service it depends on: the arrow points here
+  condition: DependencyCondition;
+  dashed: boolean;                    // true for service_started
+  level?: number;                     // the lowest floor both services are on; left out when they share none
+}
+
+export interface MapLayout3d {
+  floors: MapFloor[]; blocks: MapBlock[]; links: MapLink[];
+  width: number; depth: number;       // the ground plan
+  height: number;                     // from the lowest floor to the highest
+}
 ```
 
 **Event lines** (`domain/events.ts`). `parseEventLine` reads one line of `docker events --format {{json .}}` (shape in §13 A9) and returns a `DockerEvent` or `null`; `parseEventLines` reads many and returns `{ events, skipped }`.
@@ -409,6 +474,16 @@ export interface MapLayout { groups: MapGroup[]; nodes: MapNode[]; edges: MapEdg
 - **Sizes.** A group starts at the x of its first column and at y = `MAP_MARGIN`, and holds its header and its columns: for k columns and n services in its first, tallest column, its width is k × `MAP_NODE_WIDTH` + (k − 1) × `MAP_COLUMN_GAP` and its height `MAP_HEADER_HEIGHT` + n × `MAP_NODE_HEIGHT` + (n − 1) × `MAP_ROW_GAP`. The layout's `width` and `height` are those of the smallest box holding every group, plus `MAP_MARGIN` on each side: 496 × 600 for the demo. A project without services gives no groups, nodes or edges, and a size of 0 × 0.
 - **Edges.** One edge for each dependency of each service (FR-M2), `from` the service `to` its dependency, with the dependency's condition, and `dashed` true for `service_started`. A dependency on the service itself, or on a service without a node (no containers in the project), gives no edge.
 - **Order of the result.** `groups` in their order; `nodes` by column, then by row; `edges` in the order of their `from` node, then by the name of `to`.
+
+**3D map layout** (`domain/layout3d.ts`). `layoutProject3d(project)` returns the `MapLayout3d` of a project (FR-M8, FR-M9): its floors, where each service stands, and on which floor each arrow runs, in map units, the 3D view's world units. Like `layoutProject`, it reads only the names, networks and dependencies of the services (those of their first containers by `number`), never the order they are listed in, so the same project always gives the same layout, and it doesn't change `project`.
+- **Floors.** One floor for each network of the project's services, ordered by name from the bottom (`level` 0), and a last floor on top, without `network`, when a service has no network. The floor at `level` L lies at the height L × `MAP3D_FLOOR_GAP`, with `MAP3D_FLOOR_GAP = 160`. The layout's `height` is (number of floors − 1) × `MAP3D_FLOOR_GAP`.
+- **Levels.** A service's `levels` are the levels of its networks, from the bottom (the top floor's for a service without a network). Its `level`, the floor its block stands on, is the lowest of them: the floor of its first network by name, the network of its group in the 2D map (FR-M1).
+- **Order.** Services are ordered by their `levels`, compared one level at a time from the bottom, a list that is the start of a longer one coming first, so services on the same networks stay together. Services with the same `levels` are ordered as the services of a 2D group are ("Map layout", "Order in a group"), dependencies first.
+- **Cells.** The services fill a grid of square cells, `MAP3D_CELL = 160` wide, with ⌈√n⌉ columns for n services, row by row from the front, each row from left to right. The service in place i (from 0) is in column i mod ⌈√n⌉ and row ⌊i / ⌈√n⌉⌋, and the centre of its cell is at x = (column + ½) × `MAP3D_CELL`, z = (row + ½) × `MAP3D_CELL`. Every floor uses the same grid, so pillars stand straight. `width` is the number of columns × `MAP3D_CELL`, `depth` the number of rows × `MAP3D_CELL`.
+- **Plates.** A floor's plate is the smallest rectangle that holds the cells of every service whose `levels` include the floor: `x` and `z` are the left and front edges of those cells, `width` and `depth` their extent.
+- **Links.** One link for each dependency of each service, `from` the service `to` its dependency, with the dependency's condition, `dashed` true for `service_started`, and `level` the lowest level in both services' `levels`, left out when they share none. A dependency on the service itself, or on a service without a block (no containers in the project), gives no link.
+- **Order of the result.** `floors` from the bottom; `blocks` in the order of their places; `links` in the order of their `from` block, then by the name of `to`. A project without services gives no floors, blocks or links, and a size of 0 × 0 × 0.
+- **Examples.** The demo has one network, `wwis-demo_default`: one floor, the 2D order (`admin`, `cache`, `db`, `api`, `docs`, `hog`, `oneshot`, `web`, `worker`), a 3 × 3 grid, 480 × 480 × 0. The networks demo (§10) has the floors `wwis-net_app`, `wwis-net_data` and `wwis-net_edge`, from the bottom; the order `cache`, `api`, `metrics`, `proxy`, `db`, `shop`, in a 3 × 2 grid, 480 × 320 × 320; `metrics` stands on `wwis-net_app` with the levels 0, 1 and 2; the plate of `wwis-net_data` covers columns 1 and 2 (`x` 160, `width` 320, `depth` 320); and the link from `shop` to `api` has no level.
 
 ## 8. Docker commands
 
@@ -637,13 +712,88 @@ Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected 
 
 `demo/many.yaml` (for NFR-3): one service `filler` using `busybox:1.36`, `command: ["sleep", "3600"]`, `deploy.replicas: 50`, project name `wwis-many`.
 
+### Networks demo (`demo/networks.yaml`)
+
+For the 3D map (FR-M7–FR-M12): a project on three networks, with one service that depends on a service it shares no network with. It uses small public images only and publishes no ports, so it runs beside the main demo.
+
+```yaml
+name: wwis-net
+
+networks:
+  app: {}
+  data: {}
+  edge: {}
+
+services:
+  cache:          # N1 on app only
+    image: redis:7-alpine
+    networks: [app]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+
+  db:             # N2 on data only
+    image: busybox:1.36
+    command: ["sleep", "3600"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 2s
+      timeout: 2s
+      retries: 3
+
+  api:            # N3 on app and data, so it reaches cache and db
+    image: busybox:1.36
+    command: ["sleep", "3600"]
+    networks: [app, data]
+    depends_on:
+      cache:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
+  proxy:          # N4 on edge and app, in front of api
+    image: nginx:1.27-alpine
+    networks: [edge, app]
+    depends_on:
+      api:
+        condition: service_started
+
+  metrics:        # N5 on every network
+    image: busybox:1.36
+    command: ["sleep", "3600"]
+    networks: [app, data, edge]
+
+  shop:           # N6 on edge only, but calls api, which isn't on edge
+    image: busybox:1.36
+    command: ["sh", "-c", "wget -q -O /dev/null http://api/ || exit 1"]
+    networks: [edge]
+    depends_on:
+      api:
+        condition: service_started
+```
+
+Run with `docker compose -f demo/networks.yaml up -d`. Compose names the networks after the project: `wwis-net_app`, `wwis-net_data` and `wwis-net_edge`.
+
+| Scenario | Service | Networks | Expected after ~30 s | Finding |
+|---|---|---|---|---|
+| N1 | cache | app | healthy | none |
+| N2 | db | data | healthy | none |
+| N3 | api | app, data | running | none |
+| N4 | proxy | edge, app | running | none |
+| N5 | metrics | app, data, edge | running | none |
+| N6 | shop | edge | exited, code 1, `wget: bad address 'api'` (A13) | FR-D7; its arrow to `api` says `no shared network` (FR-M9) |
+
 ## 11. Release scope
 
 | Version | Contents |
 |---|---|
 | 0.1.0 must-have | FR-P, FR-T, FR-D, FR-L, FR-C, all NFRs |
 | 0.1.0 should-have | FR-M (map). Ship 0.1.0 without it if it slips, and add it in 0.2.0 |
-| Later | 3D map view (Three.js) behind the same layout; MCP server that reuses `domain/` so coding agents can ask "why is `api` not starting?" and get the findings; optional write actions (restart a service) behind an explicit confirm |
+| 0.2.0 should-have | FR-M7–FR-M12 (3D map) and the networks demo (§10) |
+| Later | MCP server that reuses `domain/` so coding agents can ask "why is `api` not starting?" and get the findings; optional write actions (restart a service) behind an explicit confirm; a finding for a service that depends on one it shares no network with, which the 3D map draws (FR-M9) |
 
 ## 12. Definition of done for 0.1.0
 
@@ -654,6 +804,11 @@ Run with `docker compose -f demo/compose.yaml up -d`. **The command is expected 
 - CI is green on the release commit.
 - `docker extension validate davidealdegheri/why-wont-it-start:0.1.0` passes.
 - Image pushed to Docker Hub for `linux/amd64` and `linux/arm64`; README has install instructions and a GIF.
+
+**0.2.0** is done on the same terms, with `:0.2.0`, and when also:
+- every FR from FR-M7 to FR-M12 has at least one passing test named with its ID;
+- the browser tests with software WebGL ([ADR-0014](adr/0014-test-the-3d-map-without-a-gpu.md)) pass in CI, screenshots included;
+- the manual checklist's rows for the 3D map pass inside Docker Desktop on Windows, in light and dark mode, and A13 and A14 (§13) are confirmed.
 
 ## 13. Assumptions to confirm
 
@@ -673,6 +828,8 @@ These were believed true, then checked against real output captured from the dem
 | A10 | Compose `up` with an unhealthy dependency | Confirmed: `api` is created and never started (only a `create` event; `StartedAt` is `0001-01-01T00:00:00Z`). Compose stops waiting and starting at its first failure: in the capture, `web`'s port conflict ended the wait for `db` (`condition "service_healthy" of service "db" not reached: interrupted by the failure of Container wwis-demo-web-1`). Before `web` waited for `admin` (§10), the conflict raced the other starts, and in one run `docs`, `hog` and `oneshot` stayed `created`. |
 | A11 | `ddClient.docker.cli.exec` rejects with the command's result (`stdout`, `stderr`, `code`) when the command fails | Not confirmed yet: the SDK's types don't say what a failed command gives. `DdClientGateway` reads its `stderr` and falls back to its `message` (§8, "Docker Desktop gateway"). Checked inside Docker Desktop at the manual acceptance (FR-C3). |
 | A12 | Docker reports every out-of-memory kill (`State.OOMKilled` and the `oom` event) | Confirmed on Docker Desktop, which runs containers with the `cgroupfs` cgroup driver. Corrected for Docker Engine with the `systemd` driver, the default on cgroup v2 hosts that run systemd, such as the CI runners: systemd removes a container's cgroup as soon as its last process dies, sometimes before containerd reads the kill from it, and Docker then reports neither (containerd v2.4.2). On a GitHub runner, 71 of 320 kills were lost with `systemd` and none of 320 with `cgroupfs`. Such a container has only exit code 137, which gives FR-D7, not FR-D4. The contract job runs Docker Engine with `cgroupfs`, as Docker Desktop does. |
+| A13 | busybox `wget` reports a host name that none of the container's networks resolves as `wget: bad address 'api'`, and exits with code 1 | Expected. Confirmed or corrected at the capture of the `wwis-net` set (roadmap 6.2). |
+| A14 | Docker Desktop's extension view can create a WebGL 2 context on a machine with GPU acceleration | Expected. Checked at the manual acceptance of 0.2.0 (roadmap 6.10); where it can't, FR-M12 applies. |
 
 ## 14. Glossary
 
@@ -682,3 +839,6 @@ These were believed true, then checked against real output captured from the dem
 - **Finding**: a diagnosis produced by one of the FR-D rules.
 - **Backfill**: rebuilding past phases when the timeline opens.
 - **Fixture**: real Docker output recorded from the demo stack and replayed in tests.
+- **Floor**: in the 3D map, the plane of one network (FR-M8).
+- **Block**: in the 3D map, a service, standing on the floor of its first network (FR-M8).
+- **Pillar**, **pad**: in the 3D map, what joins a service on several networks to the floors of its other networks, and where it meets each of them (FR-M8).
