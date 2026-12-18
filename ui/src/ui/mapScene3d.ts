@@ -1,7 +1,7 @@
 // What the 3D map shows (FR-M8, FR-M9; ADR-0013): its floors, a block per service with its label, pillar, pads and
-// pulse, and an arrow per dependency, in map units, the 3D view's world units, with y up. A pure function of what the 2D
-// map is drawn from (mapScene.ts), the project's 3D layout (layoutProject3d) and the time, so both views say the same;
-// a renderer turns it into objects (ADR-0013, ADR-0014).
+// pulse, and an arrow per dependency, in map units with y up, z from the front to the back (spec §7, "Axes"). A pure
+// function of what the 2D map is drawn from (mapScene.ts), the project's 3D layout (layoutProject3d) and the time, so
+// both views say the same; a renderer turns it into objects (threeRenderer.ts; ADR-0013, ADR-0014).
 import { MAP3D_FLOOR_GAP } from '../domain/layout3d';
 import type { MapBlock, MapFloor, MapLayout3d, MapLink, Phase } from '../domain/types';
 import { nodeContent, type MapInput } from './mapScene';
