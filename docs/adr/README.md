@@ -16,6 +16,8 @@ Each significant design decision is recorded here as a short, numbered document:
 | [0010](0010-stand-in-docker-theme-outside-docker-desktop.md) | Stand in for Docker Desktop's theme options outside Docker Desktop | Accepted |
 | [0011](0011-ask-docker-for-json-with-format-json.md) | Ask the Docker CLI for JSON with `--format json` | Accepted |
 | [0012](0012-contract-tests-bring-up-the-demo-stack.md) | Let the contract tests bring up the demo stack and record its events | Accepted |
+| [0013](0013-show-the-map-in-3d-with-a-floor-for-each-network.md) | Show the map in 3D, with a floor for each network, drawn with Three.js | Accepted |
+| [0014](0014-test-the-3d-map-without-a-gpu.md) | Test the 3D map without a GPU, and in a browser with software WebGL | Accepted |
 
 ## Statuses
 
