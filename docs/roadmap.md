@@ -1,6 +1,6 @@
 # Roadmap
 
-Work toward version 0.1.0, by milestone. Each item is a GitHub issue in the milestone of the same name, with its tests listed before its implementation; requirement IDs refer to the [spec](spec.md). Items marked *manual* are done by hand outside the codebase.
+Work by milestone: version 0.1.0 (M0–M5), then 0.2.0 (M6). Each item is a GitHub issue in the milestone of the same name, with its tests listed before its implementation; requirement IDs refer to the [spec](spec.md). Items marked *manual* are done by hand outside the codebase.
 
 | Milestone | Goal |
 |---|---|
@@ -10,6 +10,7 @@ Work toward version 0.1.0, by milestone. Each item is a GitHub issue in the mile
 | M3 · State and UI | The store and every view: project picker, startup timeline and table, findings, log peek, connection status, and the live map. |
 | M4 · Browser end-to-end tests | The real UI tested end to end in a browser with the fake gateway, locally and in CI. |
 | M5 · Acceptance and release | Acceptance inside Docker Desktop, the performance check, release documentation, and version 0.1.0 published on Docker Hub. |
+| M6 · 3D map | A 3D view of the map beside the 2D one, with a floor for each network, tested without a GPU and in a browser with software WebGL, and released as 0.2.0. |
 
 ## M0 · Setup
 
@@ -86,10 +87,28 @@ Acceptance inside Docker Desktop, the performance check, release documentation, 
 | 5.3 Release polish | spec §12, NFR-6, NFR-8 |
 | 5.4 Publish *(manual)* | spec §12, NFR-5, [ADR-0009](adr/0009-distribute-through-docker-hub.md) |
 
+## M6 · 3D map
+
+A 3D view of the map beside the 2D one, with a floor for each network, tested without a GPU and in a browser with software WebGL, and released as 0.2.0.
+
+| Item | Requirements |
+|---|---|
+| 6.1 Spec and decision records for the 3D map | FR-M7–FR-M12, spec §7 and §10; [ADR-0013](adr/0013-show-the-map-in-3d-with-a-floor-for-each-network.md), [ADR-0014](adr/0014-test-the-3d-map-without-a-gpu.md) |
+| 6.2 Networks demo and its fixture set | spec §10, NFR-9, A13 |
+| 6.3 3D layout | FR-M8, FR-M9, spec §7 |
+| 6.4 Map renderers with a lifecycle | FR-M1–FR-M6; [ADR-0013](adr/0013-show-the-map-in-3d-with-a-floor-for-each-network.md) |
+| 6.5 3D scene | FR-M3, FR-M8, FR-M9 |
+| 6.6 Three.js renderer | FR-M8, FR-M9, NFR-3, NFR-4 |
+| 6.7 Camera and picking | FR-M10, FR-M11 |
+| 6.8 2D/3D switch, services list and fallback | FR-M4, FR-M5, FR-M7, FR-M10, FR-M11, FR-M12, NFR-4 |
+| 6.9 Browser tests with software WebGL | FR-M7–FR-M12, NFR-2; [ADR-0014](adr/0014-test-the-3d-map-without-a-gpu.md) |
+| 6.10 Acceptance and performance *(manual)* | FR-M7–FR-M12, NFR-3, A14 |
+| 6.11 Release 0.2.0 | spec §12 |
+
 ## Later
 
-Not part of 0.1.0. Each one starts with a spec section and a decision record.
+Not part of 0.2.0. Each one starts with a spec section and a decision record.
 
-- **3D map view**: a Three.js renderer behind the map's renderer interface, using the same layout ([ADR-0007](adr/0007-dom-timeline-canvas-map.md)).
 - **MCP server**: the domain logic as a shared package, exposed to coding agents through a small MCP server (tools such as `list_projects`, `explain_project` and `service_timeline`), packaged as an image and proposed to Docker's MCP registry ([ADR-0005](adr/0005-pure-domain-core-behind-a-docker-gateway.md)).
+- **No shared network finding**: a finding for a service that depends on one it shares no network with, which the 3D map already draws (FR-M9).
 - **Optional actions**: for example "restart service" behind an explicit confirmation, which would supersede [ADR-0004](adr/0004-read-only-by-design.md).
