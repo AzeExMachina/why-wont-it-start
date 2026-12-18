@@ -98,3 +98,31 @@ export interface MapEdge {            // one depends_on (FR-M2)
 }
 
 export interface MapLayout { groups: MapGroup[]; nodes: MapNode[]; edges: MapEdge[]; width: number; height: number; }
+
+export interface MapFloor {           // one network's floor in the 3D map (FR-M8)
+  network?: string;                   // left out for the floor of services without a network
+  level: number;                      // 0 at the bottom
+  x: number; z: number;               // its plate's left and front edges on the ground plan
+  width: number; depth: number;
+}
+
+export interface MapBlock {           // one service in the 3D map (FR-M8)
+  service: string;
+  level: number;                      // the floor it stands on: its first network's
+  levels: number[];                   // the floors of all its networks, from the bottom; level is the first
+  x: number; z: number;               // the centre of its cell on the ground plan
+}
+
+export interface MapLink {            // one depends_on in the 3D map (FR-M9)
+  from: string;                       // the service that depends
+  to: string;                         // the service it depends on: the arrow points here
+  condition: DependencyCondition;
+  dashed: boolean;                    // true for service_started
+  level?: number;                     // the lowest floor both services are on; left out when they share none
+}
+
+export interface MapLayout3d {
+  floors: MapFloor[]; blocks: MapBlock[]; links: MapLink[];
+  width: number; depth: number;       // the ground plan
+  height: number;                     // from the lowest floor to the highest
+}

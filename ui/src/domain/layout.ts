@@ -10,13 +10,13 @@ export const MAP_COLUMN_GAP = 64;
 export const MAP_ROW_GAP = 24;
 
 /** A service as the map reads it: its name, and the networks and dependencies of its first container, by name. */
-interface MapService {
+export interface MapService {
   name: string;
   networks: string[];
   dependsOn: Dependency[];
 }
 
-function byName(a: string, b: string): number {
+export function byName(a: string, b: string): number {
   return a === b ? 0 : a < b ? -1 : 1;
 }
 
@@ -28,7 +28,7 @@ function firstContainer({ containers }: Service): ContainerInfo | undefined {
   );
 }
 
-function mapService(service: Service): MapService {
+export function mapService(service: Service): MapService {
   const first = firstContainer(service);
   return {
     name: service.name,
@@ -53,7 +53,7 @@ function groupsOf(services: MapService[]): [network: string | undefined, service
  * The group's services in the order they are placed: each time, the first by name whose dependencies in the group
  * are all placed, or the first by name when none is (a dependency cycle, NFR-7).
  */
-function placementOrder(services: MapService[]): MapService[] {
+export function placementOrder(services: MapService[]): MapService[] {
   const inGroup = new Set(services.map(({ name }) => name));
   const placed = new Set<string>();
   const remaining = [...services].sort((a, b) => byName(a.name, b.name));
@@ -88,7 +88,7 @@ function columnHeight(rows: number): number {
 }
 
 /** One edge per dependency of each service, in the order of the nodes, to services that have a node (FR-M2). */
-function edgesOf(services: MapService[]): MapEdge[] {
+export function edgesOf(services: MapService[]): MapEdge[] {
   const names = new Set(services.map(({ name }) => name));
   return services.flatMap(({ name, dependsOn }) =>
     dependsOn
