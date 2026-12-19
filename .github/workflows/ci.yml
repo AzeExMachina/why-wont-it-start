@@ -80,10 +80,17 @@ jobs:
       - run: npm run test:contract
 
   # Browser end-to-end tests (docs/testing.md): Playwright drives the real UI
-  # in Chromium, served by the Vite dev server in fake mode, so no Docker.
+  # in Chromium, served by the Vite dev server in fake mode, so no Docker. Both
+  # projects run: `chromium`, and `chromium-webgl` for the 3D map, whose
+  # screenshots are compared with baselines made in this same image
+  # (`npm run e2e:update-snapshots`, ADR-0014), so fonts and rendering match.
+  # The image's version is @playwright/test's in ui/package-lock.json: update
+  # both together.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
     defaults:
       run:
         working-directory: ui
@@ -97,8 +104,11 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # The image has the browsers of its version; the tests fail at launch if
+      # @playwright/test asks for another.
       - run: npm run e2e
+      # With the screenshot diffs (expected, actual and diff) of a test whose
+      # screenshot differs.
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v7

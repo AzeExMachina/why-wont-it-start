@@ -18,7 +18,7 @@ How the extension is verified, and how each requirement in the [spec](spec.md) i
 | Unit | Vitest | `ui/src/domain`, `ui/src/docker` | No: recorded fixtures and mocks | `npm test`, CI |
 | Component | Vitest, Testing Library, jsdom, axe | `ui/src/ui`, `ui/src/state` | No: `FakeDockerGateway` | `npm test`, CI |
 | Contract | Vitest (Node) | `ui/contract` | Yes: the real `docker` CLI and the demo stack | `npm run test:contract`, CI job with Docker Engine |
-| Browser end-to-end | Playwright | `ui/e2e` | No: the real UI in a browser with the fake gateway | `npm run e2e`, CI |
+| Browser end-to-end | Playwright | `ui/e2e` | No: the real UI in a browser with the fake gateway, with WebGL in software for the 3D map | `npm run e2e`, CI in Playwright's container image |
 | Manual acceptance | Checklist below | Docker Desktop | Yes | Before each release |
 
 Docker's own extension test helper (`@docker/extension-test-helper`) is experimental and its CI action runs only on macOS, so the real Docker Desktop tab is covered by the manual checklist instead.
@@ -67,11 +67,31 @@ The compose commands and the probe container run in the test setup only, never t
 
 ## Browser end-to-end tests
 
-Playwright runs the Vite dev server and drives the real UI in Chromium with the fake gateway:
+Playwright runs the Vite dev server and drives the real UI in Chromium with the fake gateway, in two projects ([ADR-0014](adr/0014-test-the-3d-map-without-a-gpu.md)):
 
-- `demo.spec.ts`: choose the demo project; findings appear in the golden order; the table view lists 9 services; the worker's logs contain the expected error; the map shows its canvas and legend.
-- `empty.spec.ts`: the empty state.
-- `keyboard.spec.ts`: the whole flow using only the keyboard (NFR-4).
+- **`chromium`**, without WebGL, runs every spec but `map3d.spec.ts`. Playwright turns SwiftShader on in every Chromium it launches (`--enable-unsafe-swiftshader`), so this project turns WebGL off with `--disable-webgl`, as on a machine where it can't start.
+  - `demo.spec.ts`: choose the demo project; findings appear in the golden order; the table view lists 9 services; the worker's logs contain the expected error; the map shows its canvas and legend.
+  - `empty.spec.ts`: the empty state.
+  - `keyboard.spec.ts`: the whole flow using only the keyboard (NFR-4).
+  - `noWebGL.spec.ts`: on `wwis-net`, choosing 3D shows the 2D map with the explanation, and the disabled `3D` button gives it as its tooltip (FR-M12).
+- **`chromium-webgl`**, with WebGL drawn in software by SwiftShader on every machine, a GPU or not (`--use-gl=angle --use-angle=swiftshader-webgl --enable-unsafe-swiftshader`), runs only `map3d.spec.ts`. On `wwis-net`, with reduced motion so nothing moves, and Playwright's clock paused before each screenshot:
+  - the first view matches its screenshot: three floors, `metrics`' pillar and pads, and the arrow from `shop` to `api` in the error colour (FR-M8, FR-M9);
+  - `Rotate right`, then `Reset view`, gives that screenshot again (FR-M10);
+  - a click on `db`'s block, where the app's own camera functions (`mapCamera3d.ts`) put it on screen, selects `db` (FR-M11);
+  - the 3D view's code is requested only once 3D is chosen, from the app's own origin (NFR-2);
+  - the 3D view with the keyboard only: the switch, the services list and the view's buttons (NFR-4).
+
+### Screenshot baselines
+
+The baselines are in `ui/e2e/map3d.spec.ts-snapshots/`, named for the `chromium-webgl` project and Linux. They are made on Linux in Playwright's container image, the image CI runs the `e2e` job in, so fonts and software rendering are the same. On other platforms the screenshots aren't compared (`ignoreSnapshots`); the rest of each test runs.
+
+When the 3D view changes on purpose, make them again (Docker must run), look at each new image, and commit them on their own, reviewed like code:
+
+```powershell
+npm run e2e:update-snapshots
+```
+
+It runs the `chromium-webgl` project with `--update-snapshots` in `mcr.microsoft.com/playwright:v<version>-noble`, where `<version>` is `@playwright/test`'s in `ui/package-lock.json`. When Playwright is upgraded, the image of the CI `e2e` job moves with it, and the baselines are made again. A screenshot that differs fails the CI job; its expected, actual and diff images are in the `playwright-report` artifact the job uploads.
 
 ## Coverage
 
@@ -94,10 +114,14 @@ Run inside Docker Desktop on Windows before each release, with a fresh demo stac
 
 ```powershell
 docker compose -f demo/compose.yaml down -v
+docker compose -f demo/networks.yaml down -v
 docker build -t davidealdegheri/why-wont-it-start:dev .
 docker extension update davidealdegheri/why-wont-it-start:dev
 docker compose -f demo/compose.yaml up -d
+docker compose -f demo/networks.yaml up -d
 ```
+
+The rows for the 3D map (FR-M7–FR-M12) use `wwis-net`, the networks demo.
 
 | Req | Check |
 |---|---|
@@ -115,8 +139,13 @@ docker compose -f demo/compose.yaml up -d
 | FR-D11 | `docker compose -p wwis-demo stop db`, then `up -d`: findings update and resolved ones move to Resolved |
 | FR-L1, FR-L2 | logs open from a row and from a finding; copy works |
 | FR-M1–FR-M6 | the map shows groups, arrows, live CPU and memory, and the legend |
+| FR-M7 | `3D` shows `Loading the 3D view…`, then the 3D view; after reopening the tab, `3D` is still chosen |
+| FR-M8, FR-M9 | three floors with their networks' names, `metrics`' pillar and pads, `shop` lying flat, and its arrow to `api` in red, `service_started · no shared network` |
+| FR-M10 | a drag turns the view and the wheel zooms, within their limits; each of the view's buttons moves it, and `Reset view` brings back the first view |
+| FR-M11 | a click on a block, or on its button in the list, selects its service; the pointer over a block highlights its button, and focus on a button outlines its block |
+| FR-M12, A14 | the 3D view starts inside Docker Desktop (WebGL 2); A14 confirmed in spec §13 |
 | FR-C1 | after restarting the Docker engine, the banner shows, then the view goes live again |
-| NFR-4 | readable in both Docker Desktop's light and dark themes |
+| NFR-4 | readable in both Docker Desktop's light and dark themes, the 3D view included |
 
 Every failure found here becomes a failing automated test first, then a fix.
 
@@ -132,6 +161,7 @@ All run in `ui/`.
 | `npm run bench` | the benchmarks (`*.bench.ts(x)`) |
 | `npm run test:contract` | contract tests against real Docker; they recreate the demo stack (about 1.5 min) |
 | `npm run e2e` | Playwright browser tests (first run: `npx playwright install chromium`) |
+| `npm run e2e:update-snapshots` | makes the 3D map's screenshot baselines again, on Linux in Playwright's container image (Docker must run) |
 | `npm run typecheck` · `npm run lint` | static checks |
 
 ## Traceability
@@ -142,11 +172,12 @@ All run in `ui/`.
 | FR-T1–FR-T9 | `events.test.ts`, `timeline.test.ts`, `backfill.test.ts`, `projectStore.test.ts`, `TimelineView.test.tsx`, `TimelineTable.test.tsx` |
 | FR-D1–FR-D12 | `dependencies.test.ts`, `exitCodes.test.ts`, `findings/rules/*.test.ts`, `engine.test.ts`, `FindingsPanel.test.tsx`, `pipeline.contract.test.ts` |
 | FR-L1, FR-L2 | `projectStore.test.ts`, `LogsDrawer.test.tsx`, `pipeline.contract.test.ts`, `demo.spec.ts` |
-| FR-M1–FR-M6 | `stats.test.ts`, `layout.test.ts`, `useStatsSampler.test.ts`, `MapView.test.tsx`, `TimelineView.test.tsx` |
+| FR-M1–FR-M6 | `stats.test.ts`, `layout.test.ts`, `useStatsSampler.test.ts`, `MapView.test.tsx`, `MapView3d.test.tsx`, `TimelineView.test.tsx` |
+| FR-M7–FR-M12 | `layout3d.test.ts`, `mapScene3d.test.ts`, `mapCamera3d.test.ts`, `threeRenderer.test.ts`, `MapView3d.test.tsx`, `map3d.spec.ts`, `noWebGL.spec.ts` |
 | FR-C1–FR-C3 | `ddClientGateway.test.ts`, `projectStore.test.ts`, `ReconnectBanner.test.tsx`, `ErrorAlerts.test.tsx` |
-| NFR-1, NFR-2 | `commands.test.ts`, `privacy.test.ts` |
-| NFR-3 | `useStatsSampler.test.ts`, `TimelineView.test.tsx`, `TimelineView.bench.tsx`, the performance check above |
-| NFR-4 | axe checks in component tests, `keyboard.spec.ts` |
+| NFR-1, NFR-2 | `commands.test.ts`, `privacy.test.ts`, `map3d.spec.ts` |
+| NFR-3 | `useStatsSampler.test.ts`, `TimelineView.test.tsx`, `TimelineView.bench.tsx`, `threeRenderer.test.ts`, the performance check above |
+| NFR-4 | axe checks in component tests, `keyboard.spec.ts`, `map3d.spec.ts` |
 | NFR-5 | contract tests on Windows and Linux CI, multi-arch image |
 | NFR-6 | coverage thresholds |
 | NFR-7 | `events.test.ts`, `projects.test.ts`, `stats.test.ts`, `ErrorAlerts.test.tsx` |
