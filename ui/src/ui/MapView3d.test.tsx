@@ -166,7 +166,10 @@ function stubPreferences({ dark = false, reducedMotion = false }: { dark?: boole
 
 // ---- WebGL -----------------------------------------------------------------------------------------------------------
 
-/** Stands in for Three.js's WebGLRenderer, which needs a GPU (ADR-0014): it records what it is asked to do. */
+/**
+ * Stands in for Three.js's WebGLRenderer, which needs a GPU (ADR-0014): it records what it is asked to do, and sizes the
+ * canvas as Three.js's does.
+ */
 class StandInWebGLRenderer {
   readonly renders: { scene: THREE.Scene; camera: THREE.PerspectiveCamera }[] = [];
   /** The drawing buffer's sizes it was given, in device pixels. */
@@ -174,9 +177,13 @@ class StandInWebGLRenderer {
   disposed = 0;
   /** The canvas it was made for. */
   readonly canvas: HTMLCanvasElement;
+  /** The size it keeps, and its pixel ratio, as Three.js's does: the canvas's size when it was made, and 1. */
+  private size: [number, number];
+  private pixelRatio = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
+    this.size = [canvas.width, canvas.height];
   }
 
   render(scene: THREE.Object3D, camera: THREE.Camera): void {
@@ -189,11 +196,23 @@ class StandInWebGLRenderer {
     this.renders.push({ scene, camera });
   }
 
-  setSize(width: number, height: number): void {
+  /** As Three.js's: keeps the size, and gives the canvas that many device pixels, and that CSS size unless told not to. */
+  setSize(width: number, height: number, updateStyle = true): void {
     this.sizes.push([width, height]);
+    this.size = [width, height];
+    this.canvas.width = Math.floor(width * this.pixelRatio);
+    this.canvas.height = Math.floor(height * this.pixelRatio);
+    if (updateStyle) {
+      this.canvas.style.width = `${width}px`;
+      this.canvas.style.height = `${height}px`;
+    }
   }
 
-  setPixelRatio(): void {}
+  /** As Three.js's: sizes the canvas again, from the size it keeps. */
+  setPixelRatio(value: number): void {
+    this.pixelRatio = value;
+    this.setSize(...this.size, false);
+  }
 
   dispose(): void {
     this.disposed += 1;
@@ -704,6 +723,33 @@ describe('MapView in 3D', () => {
     await expectLayout(480, 'above');
     await expectLayout(400, 'above');
     await expectLayout(1000, 'beside');
+  });
+
+  it('[FR-M7] 3D remembered, made before its area is measured, draws at the size the area then gives it', async () => {
+    // 3D is remembered, and the map's tab is hidden: its area is 0 px wide, as a hidden element's is.
+    window.localStorage.setItem('wwis.mapView', '3d');
+    const area = stubMapArea(0);
+    stubDevicePixelRatio(2);
+    const { store, now } = await chosenProject();
+    const webgl = standInWebGL();
+    const view = renderMap(store, now, { active: false, createWebGLRenderer: webgl.create });
+
+    // The tab is shown, and the 3D view's code arrives before the area is measured: the view is made 0 px wide.
+    view.show(true);
+    await loaded();
+    await wait(2 * FRAME_MS);
+    const [made] = webgl.made;
+    expect(made.canvas.width, 'device pixels across before the area is measured').toBe(0);
+
+    // Once the area is measured, the view draws at its size, 2 device pixels for each CSS pixel.
+    area.resize(1000);
+    await wait(2 * FRAME_MS);
+    const size = cssSizeOf(made.canvas);
+    expect(size.width).toBeGreaterThan(0);
+    expect(made.canvas.width, 'device pixels across').toBe(Math.round(2 * size.width));
+    expect(made.canvas.height, 'device pixels down').toBe(Math.round(2 * size.height));
+    expect(made.sizes.at(-1), 'the drawing buffer').toEqual([made.canvas.width, made.canvas.height]);
+    expect(lastFrame(made).camera.aspect).toBeCloseTo(size.width / size.height, 6);
   });
 
   it('[FR-M11] focus on a list button outlines its block; the pointer over a block highlights its button', async () => {
