@@ -932,6 +932,11 @@ describe('MapView', () => {
     const { container } = renderMap(store, now, { selectedService: 'api' });
     await wait(0);
 
+    // The "Map view" switch above the map comes first (FR-M7), then each node.
+    for (const name of ['2D', '3D']) {
+      await user.tab();
+      expect(within(screen.getByRole('group', { name: 'Map view' })).getByRole('button', { name })).toHaveFocus();
+    }
     for (const node of LAYOUT.nodes) {
       await user.tab();
       expect(nodeButton(node.service)).toHaveFocus();

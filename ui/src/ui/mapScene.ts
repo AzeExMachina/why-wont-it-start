@@ -248,6 +248,13 @@ export function mapScene(input: MapInput, nowMs: number): MapScene {
   };
 }
 
+/** A service's phase in words, as its node says it, and its first container's phase, which gives its colour (FR-M11). */
+export function servicePhase(input: MapInput, serviceName: string): { text: string; phase?: Phase } {
+  const phases = phasesOf(serviceOf(input.project, serviceName), input.timelines);
+  const phase = phases[0];
+  return { text: phaseText(phases), ...(phase === undefined ? {} : { phase }) };
+}
+
 /**
  * A node in words, which names its button (FR-M3): `web, created, port 18080:80, no stats, depends on admin
  * (service_healthy) and cache (service_started)`. It reads the latest samples, not the values the canvas moves through.
