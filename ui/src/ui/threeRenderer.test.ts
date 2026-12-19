@@ -120,10 +120,22 @@ function sceneWithOnly({ input, nowMs }: Recorded, names: string[]): MapScene3d 
 
 // ---- The renderer --------------------------------------------------------------------------------------------------
 
-/** Stands in for Three.js's WebGLRenderer, which needs a GPU (ADR-0014): it records what it is asked to render. */
+/**
+ * Stands in for Three.js's WebGLRenderer, which needs a GPU (ADR-0014): it records what it is asked to render, and sizes
+ * the canvas as Three.js's does.
+ */
 class StandInWebGLRenderer {
   readonly renders: { scene: THREE.Object3D; camera: THREE.Camera }[] = [];
   disposed = 0;
+  private readonly canvas: HTMLCanvasElement;
+  /** The size it keeps, and its pixel ratio, as Three.js's does: the canvas's size when it was made, and 1. */
+  private size: [number, number];
+  private pixelRatio = 1;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.size = [canvas.width, canvas.height];
+  }
 
   render(scene: THREE.Object3D, camera: THREE.Camera): void {
     // What WebGLRenderer does first: it brings the world matrices of the scene, and of a camera outside it, up to date.
@@ -132,9 +144,22 @@ class StandInWebGLRenderer {
     this.renders.push({ scene, camera });
   }
 
-  setSize(): void {}
+  /** As Three.js's: keeps the size, and gives the canvas that many device pixels, and that CSS size unless told not to. */
+  setSize(width: number, height: number, updateStyle = true): void {
+    this.size = [width, height];
+    this.canvas.width = Math.floor(width * this.pixelRatio);
+    this.canvas.height = Math.floor(height * this.pixelRatio);
+    if (updateStyle) {
+      this.canvas.style.width = `${width}px`;
+      this.canvas.style.height = `${height}px`;
+    }
+  }
 
-  setPixelRatio(): void {}
+  /** As Three.js's: sizes the canvas again, from the size it keeps. */
+  setPixelRatio(value: number): void {
+    this.pixelRatio = value;
+    this.setSize(...this.size, false);
+  }
 
   dispose(): void {
     this.disposed += 1;
@@ -187,7 +212,7 @@ function makeRenderer({ width = 800, height = 600, pixelRatio = 1, attached = fa
   canvas.height = height * pixelRatio;
   if (attached) attach(canvas, pixelRatio);
   const viewport: MapViewport = { ...VIEWPORT, pixelRatio };
-  const webgl = new StandInWebGLRenderer();
+  const webgl = new StandInWebGLRenderer(canvas);
   const givenCanvases: HTMLCanvasElement[] = [];
   const renderer = threeRenderer(canvas, {
     createWebGLRenderer: (given: HTMLCanvasElement) => {

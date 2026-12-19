@@ -832,6 +832,9 @@ const sameMoves = (a: ReadonlySet<ViewMove>, b: ReadonlySet<ViewMove>): boolean 
 export function threeRenderer(canvas: HTMLCanvasElement, options: ThreeRendererOptions = {}): ThreeMapRenderer {
   const { createWebGLRenderer = defaultWebGLRenderer, onMovesChange, onContextLost, now = () => performance.now() } = options;
   const webgl = createWebGLRenderer(canvas);
+  // The map view sizes the canvas in device pixels, so the WebGLRenderer counts in them. Set once: its setPixelRatio sizes
+  // the canvas again from the size it last kept, which would undo a size the map view has just given the canvas.
+  webgl.setPixelRatio(1);
   const scene = new Scene();
   // Where the view is seen from (FR-M10); its shape follows the canvas (resize).
   const rig = cameraRig(canvas, now);
@@ -928,7 +931,6 @@ export function threeRenderer(canvas: HTMLCanvasElement, options: ThreeRendererO
       // The map view sizes the canvas in device pixels: the drawing buffer and the camera follow it.
       if (!(canvas.width > 0 && canvas.height > 0)) return;
       pixelRatio = viewport.pixelRatio > 0 ? viewport.pixelRatio : 1;
-      webgl.setPixelRatio(1);
       webgl.setSize(canvas.width, canvas.height, false);
       rig.setAspect(canvas.width / canvas.height);
     },

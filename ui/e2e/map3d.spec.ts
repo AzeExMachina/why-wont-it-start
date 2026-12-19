@@ -105,6 +105,29 @@ test("[FR-M10] Rotate right, then Reset view, gives the first view's screenshot 
   await expect(view).toHaveScreenshot(FIRST_VIEW);
 });
 
+/** The canvas's drawing buffer, and its CSS size in device pixels: equal when the view draws at its size. */
+const sizesOf = (view: Locator): Promise<{ buffer: number[]; css: number[] }> =>
+  view.evaluate((canvas: HTMLCanvasElement) => ({
+    buffer: [canvas.width, canvas.height],
+    css: [canvas.clientWidth, canvas.clientHeight].map((px) => Math.round(px * window.devicePixelRatio)),
+  }));
+
+test('[FR-M8] the 3D view draws at the size of its canvas, also after the window changes size', async ({ page }) => {
+  await open(page);
+  const view = await show3d(page, await openMap(page));
+  const first = await sizesOf(view);
+  expect(first.buffer).toEqual(first.css);
+
+  // A narrower window: the page lays the canvas out smaller, and the next frames draw at its new size.
+  const viewport = page.viewportSize();
+  if (viewport === null) throw new Error('the page has no viewport size');
+  await page.setViewportSize({ width: viewport.width - 280, height: viewport.height });
+  await expect.poll(async () => (await sizesOf(view)).css, 'the canvas laid out smaller').not.toEqual(first.css);
+  await page.clock.runFor(100);
+  const after = await sizesOf(view);
+  expect(after.buffer).toEqual(after.css);
+});
+
 test("[NFR-2] the 3D code isn't requested until 3D is chosen", async ({ page }) => {
   const requested: URL[] = [];
   page.on('request', (request) => requested.push(new URL(request.url())));
