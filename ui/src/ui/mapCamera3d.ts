@@ -40,6 +40,9 @@ export interface CameraView {
 /** What the view's buttons do (FR-M10). */
 export type ViewMove = 'zoomIn' | 'zoomOut' | 'rotateLeft' | 'rotateRight' | 'tiltUp' | 'tiltDown' | 'reset';
 
+/** Every move, in the order of the view's buttons (FR-M10). */
+export const VIEW_MOVES: readonly ViewMove[] = ['zoomIn', 'zoomOut', 'rotateLeft', 'rotateRight', 'tiltUp', 'tiltDown', 'reset'];
+
 /** The size of a layout's box, which the first view is worked out from. */
 export type LayoutBox = Pick<MapLayout3d, 'width' | 'depth' | 'height'>;
 

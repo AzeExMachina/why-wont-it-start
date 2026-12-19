@@ -12,8 +12,10 @@
 //
 // The camera starts at the layout's first view (mapCamera3d.ts) and goes back to it when the layout's box changes size;
 // OrbitControls turn it and zoom it within the limits as the pointer drags and the wheel turns, without panning, and
-// without inertia when the user prefers reduced motion (FR-M10). A click on a block, a release less than
-// MAP3D_CLICK_PX from its press, selects its service, which a Raycaster picks (FR-M11).
+// without inertia when the user prefers reduced motion (FR-M10). The view's buttons move it too (`move`), easing over
+// MAP3D_MOVE_MS, and the renderer says which of them are available as that changes. A click on a block, a release
+// less than MAP3D_CLICK_PX from its press, selects its service, which a Raycaster picks, and the renderer says which
+// block the pointer is over (FR-M11). When the browser takes the WebGL context back, it says so (FR-M12).
 import { decomposeColor, hslToRgb, type Theme } from '@mui/material/styles';
 import {
   AmbientLight,
@@ -57,10 +59,17 @@ import {
   MAP3D_FOV,
   MAP3D_ZOOM_MAX,
   MAP3D_ZOOM_MIN,
+  VIEW_MOVES,
   cameraPosition,
+  canMove,
   firstView,
+  moveView,
+  still,
+  viewAt,
+  type CameraMotion,
   type CameraView,
   type LayoutBox,
+  type ViewMove,
 } from './mapCamera3d';
 import type { MapRenderer } from './mapRenderer';
 import type { MapScene3d, Point3d, SceneArrow, SceneBlock, SceneFloor } from './mapScene3d';
@@ -74,6 +83,20 @@ export interface ThreeRendererOptions {
   createWebGLRenderer?: (canvas: HTMLCanvasElement) => WebGLRendererLike;
   /** A block was clicked: its service is to be selected (FR-M11). */
   onSelectService?: (service: string) => void;
+  /** The pointer came over a block, or left the blocks: the service under it, if any (FR-M11). */
+  onHoverService?: (service: string | undefined) => void;
+  /** The moves that are available changed, as the view's buttons show them (FR-M10; spec §7, "Limits"). */
+  onMovesChange?: (available: ReadonlySet<ViewMove>) => void;
+  /** The browser took the WebGL context back: the renderer is to be disposed of (FR-M12). */
+  onContextLost?: () => void;
+  /** The time in milliseconds, which a button's move eases by: the page's clock unless given. */
+  now?: () => number;
+}
+
+/** The 3D map's renderer, which the view's buttons move (FR-M10). */
+export interface ThreeMapRenderer extends MapRenderer<MapScene3d> {
+  /** A view's button was pressed: the camera makes its move, from the next frame on. */
+  move(move: ViewMove): void;
 }
 
 // ---- Sizes, in map units -------------------------------------------------------------------------------------------
@@ -571,9 +594,10 @@ const sameBox = (a: LayoutBox, b: LayoutBox): boolean => a.width === b.width && 
 
 /**
  * The camera, which OrbitControls on the canvas turn and zoom (FR-M10): at the layout's first view when the layout's box
- * changes size, within the limits of that view, and never panned.
+ * changes size, within the limits of that view, and never panned. A button's move takes it from where it is to the
+ * move's view over MAP3D_MOVE_MS, by `now`; a drag or the wheel stops it there.
  */
-function cameraRig(canvas: HTMLCanvasElement) {
+function cameraRig(canvas: HTMLCanvasElement, now: () => number) {
   const camera = new PerspectiveCamera(MAP3D_FOV, 4 / 3, 1, 20000);
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
@@ -582,7 +606,14 @@ function cameraRig(canvas: HTMLCanvasElement) {
   controls.maxPolarAngle = radians(90 - MAP3D_ELEVATION_MIN);
   /** The layout's box the camera was last placed for, and its first view in the view's shape. */
   let shown: { box: LayoutBox; first: CameraView } | undefined;
+  /** The button's move the camera is making, until it is at the move's view. */
+  let motion: CameraMotion | undefined;
+  let reducedMotion = false;
   const offset = new Vector3();
+  const stop = (): void => {
+    motion = undefined;
+  };
+  controls.addEventListener('start', stop);
 
   /** Puts the camera at a view, within the limits of the first view it belongs to. */
   function standAt(view: CameraView, first: CameraView): void {
@@ -617,16 +648,40 @@ function cameraRig(canvas: HTMLCanvasElement) {
 
   return {
     camera,
-    /** Before a frame of a layout's box: its first view if the camera was placed for another, then the drag's move. */
-    update(box: LayoutBox, reducedMotion: boolean): void {
+    /**
+     * Before a frame of a layout's box: its first view if the camera was placed for another, else where the button's
+     * move has it now; then the drag's move.
+     */
+    update(box: LayoutBox, reduced: boolean): void {
+      reducedMotion = reduced;
       // With reduced motion a drag stops as soon as the pointer stops; otherwise it slows to a stop.
-      controls.enableDamping = !reducedMotion;
+      controls.enableDamping = !reduced;
       if (shown === undefined || !sameBox(shown.box, box)) {
         const first = firstView(box, camera.aspect);
         shown = { box: { ...box }, first };
+        motion = undefined;
         standAt(first, first);
+      } else if (motion !== undefined) {
+        const nowMs = now();
+        standAt(viewAt(motion, nowMs), shown.first);
+        if (!(nowMs - motion.startMs < motion.durationMs)) motion = undefined;
       }
       controls.update();
+    },
+    /** A button's move, from the view the camera is at or the one the move it is making goes to (spec §7, "Easing"). */
+    move(move: ViewMove): void {
+      if (shown === undefined) return;
+      motion = moveView(motion ?? still(currentView()), move, shown.first, now(), reducedMotion);
+    },
+    /**
+     * The moves available (spec §7, "Limits"): from the view the button's move goes to, during one; otherwise from the
+     * view the camera is at.
+     */
+    available(): Set<ViewMove> {
+      const at = shown;
+      if (at === undefined) return new Set(VIEW_MOVES);
+      const view = motion?.to ?? currentView();
+      return new Set(VIEW_MOVES.filter((move) => canMove(view, move, at.first)));
     },
     /** The view's shape, its width over its height: the same angles, and the distance's ratio to the first view's. */
     setAspect(aspect: number): void {
@@ -635,10 +690,17 @@ function cameraRig(canvas: HTMLCanvasElement) {
       if (shown === undefined) return;
       const view = currentView();
       const first = firstView(shown.box, aspect);
-      standAt({ ...view, distance: (view.distance / shown.first.distance) * first.distance }, first);
+      const ratio = first.distance / shown.first.distance;
+      standAt({ ...view, distance: view.distance * ratio }, first);
+      // A move under way keeps its views' ratios to the first view's distance as well.
+      if (motion !== undefined) {
+        const { from, to } = motion;
+        motion = { ...motion, from: { ...from, distance: from.distance * ratio }, to: { ...to, distance: to.distance * ratio } };
+      }
       shown = { box: shown.box, first };
     },
     dispose(): void {
+      controls.removeEventListener('start', stop);
       controls.dispose();
     },
   };
@@ -648,13 +710,14 @@ function cameraRig(canvas: HTMLCanvasElement) {
 
 /**
  * The pointer over the canvas: a release of the main button on a block less than MAP3D_CLICK_PX from its press selects
- * the block's service (FR-M11), and the cursor is an open hand, a closed one from a press to its release, and a
- * pointing hand over a block (FR-M10). OrbitControls turn the view on the same events.
+ * the block's service, the block it is over is told as it changes (FR-M11), and the cursor is an open hand, a closed
+ * one from a press to its release, and a pointing hand over a block (FR-M10). OrbitControls turn the view on the same
+ * events.
  */
 function pointerOn(
   canvas: HTMLCanvasElement,
   pick: (point: Point) => string | undefined,
-  onSelectService: ((service: string) => void) | undefined,
+  { onSelectService, onHoverService }: Pick<ThreeRendererOptions, 'onSelectService' | 'onHoverService'>,
 ): { dispose(): void } {
   const document = canvas.ownerDocument;
   /** The pointers pressed on the canvas. */
@@ -666,8 +729,17 @@ function pointerOn(
     const { left, top } = canvas.getBoundingClientRect();
     return { x: event.clientX - left, y: event.clientY - top };
   };
+  /** The service whose block the pointer was last over. */
+  let hovered: string | undefined;
+  const hover = (service: string | undefined): void => {
+    if (service === hovered) return;
+    hovered = service;
+    onHoverService?.(service);
+  };
   const hoverAt = (at: Point): void => {
-    canvas.style.cursor = pick(at) === undefined ? 'grab' : 'pointer';
+    const service = pick(at);
+    canvas.style.cursor = service === undefined ? 'grab' : 'pointer';
+    hover(service);
   };
 
   const onPointerDown = (event: PointerEvent): void => {
@@ -695,17 +767,22 @@ function pointerOn(
     press = undefined;
     if (down.size === 0) canvas.style.cursor = 'grab';
   };
+  const onPointerLeave = (): void => {
+    if (down.size === 0) hover(undefined);
+  };
 
   canvas.style.cursor = 'grab';
   canvas.addEventListener('pointerdown', onPointerDown);
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('pointercancel', onPointerCancel);
+  canvas.addEventListener('pointerleave', onPointerLeave);
   document.addEventListener('pointerup', onPointerUp);
   return {
     dispose() {
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointercancel', onPointerCancel);
+      canvas.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('pointerup', onPointerUp);
       canvas.style.cursor = '';
     },
@@ -745,15 +822,27 @@ function syncViews<Item, View>(
 const defaultWebGLRenderer = (canvas: HTMLCanvasElement): WebGLRendererLike =>
   new WebGLRenderer({ canvas, alpha: true, antialias: true });
 
-/** A renderer that draws the 3D map's scene on `canvas`, whose size the map view sets. */
-export function threeRenderer(
-  canvas: HTMLCanvasElement,
-  { createWebGLRenderer = defaultWebGLRenderer, onSelectService }: ThreeRendererOptions = {},
-): MapRenderer<MapScene3d> {
+const sameMoves = (a: ReadonlySet<ViewMove>, b: ReadonlySet<ViewMove>): boolean =>
+  a.size === b.size && [...a].every((move) => b.has(move));
+
+/**
+ * A renderer that draws the 3D map's scene on `canvas`, whose size the map view sets. It throws when it can't get a
+ * WebGL context, as Three.js's WebGLRenderer does (FR-M12).
+ */
+export function threeRenderer(canvas: HTMLCanvasElement, options: ThreeRendererOptions = {}): ThreeMapRenderer {
+  const { createWebGLRenderer = defaultWebGLRenderer, onMovesChange, onContextLost, now = () => performance.now() } = options;
   const webgl = createWebGLRenderer(canvas);
   const scene = new Scene();
   // Where the view is seen from (FR-M10); its shape follows the canvas (resize).
-  const rig = cameraRig(canvas);
+  const rig = cameraRig(canvas, now);
+  /** The moves last said to be available: all of them at first. */
+  let available: ReadonlySet<ViewMove> = new Set(VIEW_MOVES);
+  const tellMoves = (): void => {
+    const next = rig.available();
+    if (sameMoves(next, available)) return;
+    available = next;
+    onMovesChange?.(next);
+  };
   const { camera } = rig;
   // Light from above, in front and to the right, so a block's faces differ.
   const sun = new DirectionalLight(0xffffff, 1.6);
@@ -784,7 +873,9 @@ export function threeRenderer(
     return hit === undefined ? undefined : (hit.object.userData as { service: string }).service;
   }
 
-  const pointerHandling = pointerOn(canvas, pick, onSelectService);
+  const pointerHandling = pointerOn(canvas, pick, options);
+  const onLost = (): void => onContextLost?.();
+  canvas.addEventListener('webglcontextlost', onLost);
 
   return {
     draw(map, _viewport, theme) {
@@ -827,6 +918,11 @@ export function threeRenderer(
         disposeArrow,
       );
       webgl.render(scene, camera);
+      tellMoves();
+    },
+    move(move) {
+      rig.move(move);
+      tellMoves();
     },
     resize(viewport) {
       // The map view sizes the canvas in device pixels: the drawing buffer and the camera follow it.
@@ -838,6 +934,7 @@ export function threeRenderer(
     },
     pick,
     dispose() {
+      canvas.removeEventListener('webglcontextlost', onLost);
       pointerHandling.dispose();
       rig.dispose();
       for (const view of floors.values()) disposeFloor(view);
