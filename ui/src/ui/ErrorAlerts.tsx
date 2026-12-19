@@ -9,7 +9,7 @@ import { useProjectStore } from '../state/useProjectStore';
 import { CommandErrorAlert } from './CommandErrorAlert';
 
 export function ErrorAlerts({ store }: { store: ProjectStore }) {
-  const { errors } = useProjectStore(store);
+  const { errors } = useProjectStore(store, 'errors');
   /** The stderr of each command whose alert was closed. */
   const [closed, setClosed] = useState<ReadonlyMap<string, string>>(new Map());
 

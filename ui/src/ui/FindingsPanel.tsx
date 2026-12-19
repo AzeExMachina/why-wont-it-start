@@ -187,7 +187,7 @@ function ResolvedFindings({ findings, cardIdOf, showLogs }: {
 }
 
 export function FindingsPanel({ store }: { store: ProjectStore }) {
-  const { project, timelines, findings } = useProjectStore(store);
+  const { project, timelines, findings } = useProjectStore(store, 'project', 'timelines', 'findings');
   const idPrefix = useId();
   // A finding keeps its ruleId and containerId while it is live and once resolved (FR-D11).
   const cardIdOf = ({ ruleId, containerId }: Finding): string => `${idPrefix}-${ruleId}-${containerId}`;

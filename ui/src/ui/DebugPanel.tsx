@@ -8,7 +8,7 @@ import { useProjectStore } from '../state/useProjectStore';
 import { ExpandIcon } from './icons';
 
 export function DebugPanel({ store }: { store: ProjectStore }) {
-  const { skipped } = useProjectStore(store);
+  const { skipped } = useProjectStore(store, 'skipped');
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const counts: [label: string, count: number][] = [

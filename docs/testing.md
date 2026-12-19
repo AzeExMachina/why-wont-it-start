@@ -176,7 +176,7 @@ All run in `ui/`.
 | FR-M7–FR-M12 | `layout3d.test.ts`, `mapScene3d.test.ts`, `mapCamera3d.test.ts`, `threeRenderer.test.ts`, `MapView3d.test.tsx`, `map3d.spec.ts`, `noWebGL.spec.ts` |
 | FR-C1–FR-C3 | `ddClientGateway.test.ts`, `projectStore.test.ts`, `ReconnectBanner.test.tsx`, `ErrorAlerts.test.tsx` |
 | NFR-1, NFR-2 | `commands.test.ts`, `privacy.test.ts`, `map3d.spec.ts` |
-| NFR-3 | `useStatsSampler.test.ts`, `TimelineView.test.tsx`, `TimelineView.bench.tsx`, `threeRenderer.test.ts`, the performance check above |
+| NFR-3 | `useStatsSampler.test.ts`, `App.renders.test.tsx`, `TimelineView.test.tsx`, `TimelineView.bench.tsx`, `threeRenderer.test.ts`, the performance check above |
 | NFR-4 | axe checks in component tests, `keyboard.spec.ts`, `map3d.spec.ts` |
 | NFR-5 | contract tests on Windows and Linux CI, multi-arch image |
 | NFR-6 | coverage thresholds |

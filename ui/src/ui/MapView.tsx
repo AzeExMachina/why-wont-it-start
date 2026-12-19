@@ -598,7 +598,7 @@ export function MapView({
   createRenderer = canvasRenderer,
   createWebGLRenderer,
 }: MapViewProps) {
-  const { selected, project, timelines, stats } = useProjectStore(store);
+  const { selected, project, timelines, stats } = useProjectStore(store, 'selected', 'project', 'timelines', 'stats');
   useStatsSampler(store, active);
   const theme = useTheme();
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
