@@ -1,5 +1,6 @@
 // The demo flow with the keyboard only (NFR-4), in fake mode on the wwis-demo fixtures (spec §6).
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { tabTo } from './tabTo';
 import {
   findingCard,
   findingTitles,
@@ -12,19 +13,6 @@ import {
   tableRows,
   WORKER_ERROR,
 } from './wwisDemo';
-
-/** The most Tab presses a step may take: the timeline's markers are tab stops too (FR-T3). */
-const MAX_TABS = 400;
-
-/** Presses Tab (or Shift+Tab) until `target` has the focus. */
-async function tabTo(page: Page, target: Locator, { backwards = false } = {}): Promise<void> {
-  await expect(target).toBeVisible();
-  for (let presses = 0; presses < MAX_TABS; presses += 1) {
-    if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press(backwards ? 'Shift+Tab' : 'Tab');
-  }
-  throw new Error(`${MAX_TABS} presses of ${backwards ? 'Shift+Tab' : 'Tab'} didn't reach ${target.toString()}`);
-}
 
 test('[NFR-4] the whole demo flow works with the keyboard only', async ({ page }) => {
   await page.goto(`/?fake=${PROJECT}`);
