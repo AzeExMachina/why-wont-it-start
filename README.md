@@ -12,6 +12,7 @@ Pick a Compose project, and the extension shows:
 - **Findings in plain language, root cause first**: crash loops, failing healthchecks, port conflicts, out-of-memory kills, services blocked by a dependency, weak dependencies, exits with an error and slow starts. Each one gives its evidence (the exit code in words, the healthcheck output, the error text) and a suggested next step.
 - **The last log lines** of a container, from a timeline row, a finding or the map, without leaving the tab.
 - **A live map** of the services, grouped by network, with their dependencies and their CPU and memory.
+- **The map in 3D**, with a floor for each network. Each service is a block on the floor of its first network: it stands while it runs and lies flat when it's down. A pillar joins it to the floors of its other networks. So you can see at a glance which services share a network, and which ones depend on a service they share no network with: that arrow is red and says `no shared network`. Drag to turn the view and scroll to zoom, or use the view's buttons. A list beside the view selects services with the keyboard.
 
 <table>
   <tr>
@@ -23,12 +24,19 @@ Pick a Compose project, and the extension shows:
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/3d-net.png" alt="The 3D map of the networks demo: three floors, one for each network, a pillar from metrics to the two floors above it, and a red arrow from shop to api, which share no network"></td>
+    <td width="50%"><img src="docs/3d-demo.png" alt="The 3D map of the demo stack on its one network: running services stand as blocks, the ones that are down lie flat"></td>
+  </tr>
+</table>
+
 ## Install
 
 You need Docker Desktop with extensions turned on (Settings → Extensions). The extension isn't in the Extensions Marketplace yet, because Docker has paused new submissions, so install it from Docker Hub:
 
 ```powershell
-docker extension install davidealdegheri/why-wont-it-start:0.1.0
+docker extension install davidealdegheri/why-wont-it-start:0.2.0
 ```
 
 If Docker Desktop refuses it, turn off **"Allow only extensions distributed through the Docker Marketplace"** in Settings → Extensions and run the command again. "Why Won't It Start?" then appears under Extensions in Docker Desktop's sidebar. To remove it: `docker extension rm davidealdegheri/why-wont-it-start`.
@@ -58,6 +66,27 @@ docker compose -f demo/compose.yaml up -d
 
 To clean up: `docker compose -f demo/compose.yaml down -v`.
 
+### The networks demo, for the 3D map
+
+[`demo/networks.yaml`](demo/networks.yaml) is a smaller project on three networks, `app`, `data` and `edge`, for the 3D view. It publishes no ports, so it runs beside the demo stack.
+
+```powershell
+docker compose -f demo/networks.yaml up -d
+```
+
+Choose `wwis-net`, open the Map tab and choose `3D`. After about 30 s:
+
+| Service | Networks | What happens |
+|---|---|---|
+| `cache` | `app` | becomes healthy |
+| `db` | `data` | becomes healthy |
+| `api` | `app`, `data` | runs, so it reaches `cache` and `db` |
+| `proxy` | `edge`, `app` | runs, in front of `api` |
+| `metrics` | all three | runs; its pillar reaches every floor |
+| `shop` | `edge` | calls `api`, which isn't on `edge`, so it exits with code 1 (`wget: bad address 'api'`). Its arrow to `api` is red: `no shared network` |
+
+To clean up: `docker compose -f demo/networks.yaml down -v`.
+
 ## What it reads
 
 The extension is read-only: it never starts, stops, restarts or removes anything. It runs only these Docker CLI commands, through Docker Desktop's Extensions SDK, and the code refuses any other ([ADR-0004](docs/adr/0004-read-only-by-design.md)):
@@ -70,12 +99,13 @@ The extension is read-only: it never starts, stops, restarts or removes anything
 | `docker stats` | CPU and memory on the map, only while the map is shown |
 | `docker logs` | the last 50 lines, when you open a log peek |
 
-It makes no other network calls: no telemetry, no accounts.
+It makes no other network calls: no telemetry, no accounts. The 3D view's code comes from the extension's own image, and is loaded only when the map is first shown in 3D.
 
 ## Known limits
 
 - **No image pull or build failures.** Until a container exists there is nothing to observe, so a stack that fails while pulling or building shows nothing.
-- **Arrows show dependencies, not traffic.** Docker reports network use per container, not between containers, so the map draws `depends_on`, not who talks to whom.
+- **Arrows show dependencies, not traffic.** Docker reports network use per container, not between containers, so the map draws `depends_on`, not who talks to whom, in 2D and in 3D.
+- **The 3D view needs WebGL 2.** Where the extension can't get a WebGL 2 context, or loses it, the map stays in 2D, says why, and turns off the `3D` button. Your choice of 3D is kept, so the 3D view comes back where WebGL works.
 - **Old history is approximate.** Docker keeps only its last 256 events, and healthchecks use them up quickly. Older phases are rebuilt from `docker inspect` and marked "approximate", and the time a service took to become healthy is known only while its start event is still there.
 - **Compose on the local Docker only.** Kubernetes, Swarm and remote Docker contexts aren't supported.
 
@@ -86,7 +116,7 @@ It makes no other network calls: no telemetry, no accounts.
 | [Specification](docs/spec.md) | What the extension does: requirements with stable IDs, architecture, data model, Docker commands, packaging, the demo stack |
 | [Decision records](docs/adr/README.md) | Why the design looks the way it does, with the alternatives considered |
 | [Testing strategy](docs/testing.md) | Test layers, recorded fixtures, contract tests, the acceptance checklist, and requirement-to-test traceability |
-| [Roadmap](docs/roadmap.md) | Milestones toward 0.1.0 |
+| [Roadmap](docs/roadmap.md) | Milestones toward 0.1.0 and 0.2.0 |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 | [Contributing](CONTRIBUTING.md) | Development setup, workflow, release process, troubleshooting |
 
