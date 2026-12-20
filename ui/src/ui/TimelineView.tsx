@@ -469,7 +469,7 @@ function Chart({ project, timelines, zoom, now, showLogs, selectedService }: {
 // ---- The view ------------------------------------------------------------------------------------------------------
 
 export function TimelineView({ store, now, selectedService }: TimelineViewProps) {
-  const { selected, project, timelines } = useProjectStore(store);
+  const { selected, project, timelines } = useProjectStore(store, 'selected', 'project', 'timelines');
   const [view, setView] = useState<View>('chart');
   const [zoom, setZoom] = useState<Zoom>('start');
   const showLogs = useCallback((containerId: string) => void store.showLogs(containerId), [store]);

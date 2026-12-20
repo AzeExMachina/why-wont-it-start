@@ -42,7 +42,7 @@ function PeekContent({ peek }: { peek: LogPeek }) {
 }
 
 export function LogsDrawer({ store }: { store: ProjectStore }) {
-  const { project, logs } = useProjectStore(store);
+  const { project, logs } = useProjectStore(store, 'project', 'logs');
   const kindId = useId();
   const nameId = useId();
   // The last peek stays in the drawer while it slides out; a new one clears a failed copy.

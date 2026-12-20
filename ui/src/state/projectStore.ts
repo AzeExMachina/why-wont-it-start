@@ -181,6 +181,28 @@ function keepOpen({ open, onLine, onWaiting, onBack }: KeepOpenOptions): KeptStr
 
 // ---- The store -----------------------------------------------------------------------------------------------------
 
+/** Whether two parts of a snapshot are equal in value: the same primitives, and arrays and objects of equal values. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((key) => key in y && sameValue(x[key], y[key]));
+}
+
+/**
+ * `next`, with each part that is equal in value to the one in `previous` taken from `previous` (§8, "Snapshot"): a stats
+ * sample changes `stats` alone, so a component that reads other parts doesn't render again (NFR-3).
+ */
+function keepUnchanged(previous: ProjectStoreSnapshot, next: ProjectStoreSnapshot): ProjectStoreSnapshot {
+  const kept = { ...next };
+  for (const part of Object.keys(next) as (keyof ProjectStoreSnapshot)[]) {
+    if (sameValue(previous[part], next[part])) Object.assign(kept, { [part]: previous[part] });
+  }
+  return kept;
+}
+
 /** The project's containers, in the order of its services (FR-T1). */
 const containersOf = (project: Project): ContainerInfo[] => project.services.flatMap((service) => service.containers);
 
@@ -269,10 +291,10 @@ export function createProjectStore({ gateway, now, storage }: ProjectStoreOption
     };
   }
 
-  /** A new snapshot, which every listener hears of. */
+  /** A new snapshot, which every listener hears of; the parts that didn't change are the same objects as before. */
   function emit(): void {
     if (disposed) return;
-    snapshot = buildSnapshot();
+    snapshot = keepUnchanged(snapshot, buildSnapshot());
     for (const listener of [...listeners]) listener();
   }
 

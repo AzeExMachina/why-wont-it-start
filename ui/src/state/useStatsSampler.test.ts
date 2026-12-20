@@ -11,7 +11,8 @@ import { parseStatsLine } from '../domain/stats';
 import type { StatsSample } from '../domain/types';
 import { DEMO_NOW_MS, demo, eventsOf, handWritten } from '../test/demoStack';
 import { disposeStores, memoryStorage, OTHER_PROJECT, storeOnFixtures, withOtherProject } from '../test/storeOnFixtures';
-import type { ProjectStore, StatsPair } from './projectStore';
+import type { ProjectStore, ProjectStoreSnapshot, StatsPair } from './projectStore';
+import { useProjectStore } from './useProjectStore';
 import { useStatsSampler } from './useStatsSampler';
 
 const PROJECT = 'wwis-demo';
@@ -292,6 +293,50 @@ describe('useStatsSampler', () => {
     );
     await wait(INTERVAL_MS);
     expect(store.getSnapshot().stats).toEqual(pairsOf(['admin', 'cache', 'db'], startMs + 6000, startMs + 4000));
+  });
+
+  it('[NFR-3] a sample changes stats alone: every other part of the snapshot stays the same object', async () => {
+    const { store } = await selectedDemo();
+    renderSampler(store);
+    await wait(0);
+    const before = store.getSnapshot();
+    expect(before.stats).toBeDefined();
+
+    // The next sample, 2 s on, gives a new snapshot with new stats, and the parts it didn't change as they were.
+    await wait(INTERVAL_MS);
+    const after = store.getSnapshot();
+    expect(after).not.toBe(before);
+    expect(after.stats).not.toBe(before.stats);
+    const parts = Object.keys(after) as (keyof ProjectStoreSnapshot)[];
+    expect(parts).toEqual(Object.keys(before));
+    for (const part of parts.filter((name) => name !== 'stats')) expect(after[part], part).toBe(before[part]);
+  });
+
+  it('[NFR-3] useProjectStore(store, ...parts) gives those parts alone, and renders again only when one of them changes', async () => {
+    const { store } = await selectedDemo();
+    // A component that shows no stats, like the findings panel, and one that does, like the map.
+    let findingsRenders = 0;
+    let mapRenders = 0;
+    const findings = renderHook(() => {
+      findingsRenders += 1;
+      return useProjectStore(store, 'project', 'timelines', 'findings');
+    });
+    const map = renderHook(() => {
+      mapRenders += 1;
+      return useProjectStore(store, 'project', 'stats');
+    });
+    const { project, timelines, findings: kept } = store.getSnapshot();
+    expect(findings.result.current).toStrictEqual({ project, timelines, findings: kept });
+    expect(map.result.current).toStrictEqual({ project, stats: undefined });
+
+    // Two samples: the map renders again for each, the findings for neither.
+    renderSampler(store);
+    await wait(0);
+    await wait(INTERVAL_MS);
+    expect(mapRenders).toBe(3);
+    expect(map.result.current.stats).toBe(store.getSnapshot().stats);
+    expect(findingsRenders).toBe(1);
+    expect(findings.result.current.project).toBe(store.getSnapshot().project);
   });
 
   it('[FR-C2] selecting another project leaves the samples out, drops a late answer and samples the new project', async () => {

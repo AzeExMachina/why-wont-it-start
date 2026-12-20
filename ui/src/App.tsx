@@ -99,7 +99,7 @@ function Workspace({ store, now, project }: Required<AppProps> & { project: stri
 }
 
 export default function App({ store, now = systemNow }: AppProps) {
-  const { projects, selected } = useProjectStore(store);
+  const { projects, selected } = useProjectStore(store, 'projects', 'selected');
   const choosing = selected === undefined && projects !== undefined && projects.length > 0;
 
   return (

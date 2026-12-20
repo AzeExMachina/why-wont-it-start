@@ -44,7 +44,7 @@ function NoProjects() {
 }
 
 export function ProjectPicker({ store }: { store: ProjectStore }) {
-  const { projects, selected } = useProjectStore(store);
+  const { projects, selected } = useProjectStore(store, 'projects', 'selected');
   const labelId = useId();
 
   if (projects === undefined) {

@@ -7,7 +7,7 @@ import type { ProjectStore } from '../state/projectStore';
 import { useProjectStore } from '../state/useProjectStore';
 
 export function ReconnectBanner({ store }: { store: ProjectStore }) {
-  const { connection } = useProjectStore(store);
+  const { connection } = useProjectStore(store, 'connection');
   // The status region stays in the page, so screen readers announce the text when it appears in it. Empty, it takes no
   // room, not even the spacing of the stack it sits in.
   return (
